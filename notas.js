@@ -129,6 +129,7 @@
         p.then(function (r) {
           if (r.error) { aviso.textContent = r.error.message; return; }
           if (registro && !r.data.session) { aviso.textContent = "Te he enviado un email para confirmar la cuenta. Ábrelo y luego entra aquí."; return; }
+          marcarActividadAhora();
           cerrarModal();
         });
       };
@@ -358,6 +359,51 @@
     pie.appendChild(p);
   }
 
+  // ------------------------------------------------------------- cierre por inactividad
+  // Tras 1 hora sin actividad se cierra la sesión. Kanji Garden y Vorágine comparten
+  // dominio y sesión, y también este registro: la actividad en cualquiera cuenta para ambos.
+  // En los editores, si hay cambios sin guardar, se pide la contraseña en vez de echar.
+  var ACTIVIDAD = "kg-ultima-actividad", INACTIVIDAD_MAX = 60 * 60 * 1000;
+  function marcarActividadAhora() { try { localStorage.setItem(ACTIVIDAD, String(Date.now())); } catch (e) {} }
+  function vigilarInactividad(sb, op) {
+    if (window.__kgVigilando) return;
+    window.__kgVigilando = true;
+    op = op || {};
+    var escrito = 0, cerrando = false;
+    function ultima() { try { return +localStorage.getItem(ACTIVIDAD) || 0; } catch (e) { return 0; } }
+    function caducada() { var u = ultima(); return u > 0 && Date.now() - u >= INACTIVIDAD_MAX; }
+    function comprobar() {
+      if (cerrando || !caducada()) return;
+      cerrando = true;
+      sb.auth.getSession().then(function (r) {
+        if (!r.data.session) { cerrando = false; return; }
+        if (op.hayCambios && op.hayCambios() && op.pedirClave) {
+          op.pedirClave(function () { cerrando = false; marcarActividadAhora(); });
+          return;
+        }
+        sb.auth.signOut({ scope: "local" }).then(function () {
+          cerrando = false;
+          if (op.alCerrar) op.alCerrar();
+        });
+      });
+    }
+    function actividad() {
+      if (cerrando) return;
+      if (caducada()) return comprobar(); // no «revive» una sesión ya caducada
+      var ahora = Date.now();
+      if (ahora - escrito < 15000) return;
+      escrito = ahora;
+      marcarActividadAhora();
+    }
+    if (!ultima()) marcarActividadAhora();
+    comprobar();
+    ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"].forEach(function (ev) {
+      window.addEventListener(ev, actividad, { passive: true, capture: true });
+    });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) comprobar(); });
+    setInterval(comprobar, 60000);
+  }
+
   // ------------------------------------------------------------- estilos
   var css = document.createElement("style");
   css.textContent =
@@ -427,7 +473,10 @@
         if (nueva && nueva.length >= 6) sb.auth.updateUser({ password: nueva });
       }
       // Fuera del callback: Supabase recomienda no llamar a la API dentro de él.
-      setTimeout(function () { refrescarSesion(sesion).then(alNavegar); }, 0);
+      setTimeout(function () {
+        if (sesion) vigilarInactividad(sb); // al cerrar, onAuthStateChange repinta sin sesión
+        refrescarSesion(sesion).then(alNavegar);
+      }, 0);
     });
   }).catch(function () { /* sin conexión con el CDN: el sitio funciona igual, sin notas */ });
 

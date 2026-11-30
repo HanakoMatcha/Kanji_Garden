@@ -213,6 +213,11 @@
     var sesion = r.data.session;
     if (!sesion) return aviso("Entra con tu cuenta desde el jardín (botón «Entrar» de la barra lateral) y vuelve aquí.", true);
     document.getElementById("quien").textContent = sesion.user.email;
+    vigilarInactividad(sb, {
+      hayCambios: function () { return estado.sucio; },
+      pedirClave: function (seguir) { pedirClave(sb, seguir); },
+      alCerrar: function () { location.reload(); }
+    });
     return sb.rpc("es_admin").then(function (a) {
       if (a.data !== true) return aviso("Esta página es solo para administradoras del jardín.", true);
       pintar();
@@ -299,6 +304,8 @@
   // ------------------------------------------------------------- ficha de edición
   function abrir(fila) {
     estado.actual = fila;
+    estado.sucio = false;
+    ficha.oninput = ficha.onchange = function () { estado.sucio = true; };
     var def = TABLAS[estado.tabla];
     var esVocab = estado.tabla === "vocabulario";
     var campos = {};
@@ -433,6 +440,7 @@
           if (i === -1) estado.filas.unshift(r.data); else estado.filas[i] = r.data;
           fila = r.data;
           estado.actual = r.data;
+          estado.sucio = false;
           pintarLista();
           decir(estado.tabla === "sugerencias" ? "Guardado." : "Guardado. Se verá en el jardín en la próxima publicación.");
         }
@@ -480,6 +488,94 @@
     if (primero && !fila) primero.focus();
   }
 
+  // ------------------------------------------------------------- cierre por inactividad
+  // Tras 1 hora sin actividad se cierra la sesión. Kanji Garden y Vorágine comparten
+  // dominio y sesión, y también este registro: la actividad en cualquiera cuenta para ambos.
+  // En los editores, si hay cambios sin guardar, se pide la contraseña en vez de echar.
+  var ACTIVIDAD = "kg-ultima-actividad", INACTIVIDAD_MAX = 60 * 60 * 1000;
+  function marcarActividadAhora() { try { localStorage.setItem(ACTIVIDAD, String(Date.now())); } catch (e) {} }
+  function vigilarInactividad(sb, op) {
+    if (window.__kgVigilando) return;
+    window.__kgVigilando = true;
+    op = op || {};
+    var escrito = 0, cerrando = false;
+    function ultima() { try { return +localStorage.getItem(ACTIVIDAD) || 0; } catch (e) { return 0; } }
+    function caducada() { var u = ultima(); return u > 0 && Date.now() - u >= INACTIVIDAD_MAX; }
+    function comprobar() {
+      if (cerrando || !caducada()) return;
+      cerrando = true;
+      sb.auth.getSession().then(function (r) {
+        if (!r.data.session) { cerrando = false; return; }
+        if (op.hayCambios && op.hayCambios() && op.pedirClave) {
+          op.pedirClave(function () { cerrando = false; marcarActividadAhora(); });
+          return;
+        }
+        sb.auth.signOut({ scope: "local" }).then(function () {
+          cerrando = false;
+          if (op.alCerrar) op.alCerrar();
+        });
+      });
+    }
+    function actividad() {
+      if (cerrando) return;
+      if (caducada()) return comprobar(); // no «revive» una sesión ya caducada
+      var ahora = Date.now();
+      if (ahora - escrito < 15000) return;
+      escrito = ahora;
+      marcarActividadAhora();
+    }
+    if (!ultima()) marcarActividadAhora();
+    comprobar();
+    ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"].forEach(function (ev) {
+      window.addEventListener(ev, actividad, { passive: true, capture: true });
+    });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) comprobar(); });
+    setInterval(comprobar, 60000);
+  }
+
+  // Si la sesión caduca con cambios sin guardar: pedir la contraseña sin perder lo escrito.
+  function pedirClave(sb, alVolver) {
+    sb.auth.getSession().then(function (r) {
+      var email = (r.data.session && r.data.session.user.email) || "";
+      var fondo = document.createElement("div");
+      fondo.id = "kg-reentrar";
+      fondo.innerHTML =
+        '<form class="kg-reentrar-caja" role="dialog" aria-modal="true" aria-labelledby="kg-reentrar-t">' +
+        '<h2 id="kg-reentrar-t">Sesión caducada</h2>' +
+        '<p>Llevas más de una hora sin actividad. Escribe tu contraseña para seguir: lo que no has guardado sigue aquí.</p>' +
+        '<input type="password" autocomplete="current-password" placeholder="contraseña" required>' +
+        '<div class="kg-reentrar-botones"><button type="submit">Seguir</button><button type="button" data-salir>Salir sin guardar</button></div>' +
+        '<p class="kg-reentrar-aviso"></p></form>';
+      var form = fondo.querySelector("form"), clave = fondo.querySelector("input"), aviso = fondo.querySelector(".kg-reentrar-aviso");
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        aviso.textContent = "…";
+        sb.auth.signInWithPassword({ email: email, password: clave.value }).then(function (res) {
+          if (res.error) { aviso.textContent = res.error.message; return; }
+          fondo.remove();
+          alVolver();
+        });
+      });
+      fondo.querySelector("[data-salir]").addEventListener("click", function () {
+        if (!confirm("Se perderán los cambios sin guardar. ¿Salir?")) return;
+        sb.auth.signOut({ scope: "local" }).then(function () { location.reload(); });
+      });
+      var css = document.createElement("style");
+      css.textContent =
+        "#kg-reentrar{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}" +
+        ".kg-reentrar-caja{background:var(--light);color:var(--dark);border:1px solid var(--lightgray);border-radius:12px;padding:20px;width:min(420px,100%);display:flex;flex-direction:column;gap:10px}" +
+        ".kg-reentrar-caja h2{margin:0;font-size:1.2rem}.kg-reentrar-caja p{margin:0}" +
+        ".kg-reentrar-caja input{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--lightgray);background:transparent;color:var(--dark)}" +
+        ".kg-reentrar-botones{display:flex;gap:8px;flex-wrap:wrap}" +
+        ".kg-reentrar-botones button{font:inherit;padding:6px 14px;border-radius:8px;cursor:pointer;border:1px solid var(--lightgray);background:transparent;color:var(--dark)}" +
+        ".kg-reentrar-botones button[type=submit]{border-color:var(--secondary);color:var(--secondary);font-weight:600}" +
+        ".kg-reentrar-aviso{font-size:.9rem;color:var(--gray)}";
+      fondo.appendChild(css);
+      document.body.appendChild(fondo);
+      clave.focus();
+    });
+  }
+
   // ------------------------------------------------------------- imágenes del blog
   // Reduce la imagen en el navegador (máx. 1200 px, WebP) y la sube al bucket "blog".
   var IMG_MAX = 1200, IMG_CALIDAD = 0.8;
@@ -522,6 +618,7 @@
           var antes = area.value.slice(0, ini);
           var bloque = (antes && !/\n\n$/.test(antes) ? (/\n$/.test(antes) ? "\n" : "\n\n") : "") + md + "\n\n";
           area.setRangeText(bloque, ini, fin, "end");
+          area.dispatchEvent(new Event("input", { bubbles: true }));
           area.focus();
           decir("Imagen subida: " + kb(f.size) + " → " + kb(r.blob.size) + (r.ancho ? " (" + r.ancho + "×" + r.alto + " px)" : "") + ". Recuerda pulsar Guardar.");
         });
@@ -602,6 +699,7 @@
     }
     if (!tareas.length) { decir("No hay campos vacíos que rellenar. Vacía uno para regenerarlo."); return Promise.resolve(); }
     return Promise.all(tareas).then(function () {
+      estado.sucio = true;
       if (fallos.length) decir("Hecho, salvo: " + fallos.join(", ") + ". Revisa y pulsa Guardar.", true);
       else decir("Revisa los campos y pulsa Guardar.");
     });
