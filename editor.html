@@ -84,6 +84,7 @@
   .duplicado .dup { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .duplicado .dup span { color: var(--darkgray); }
   .duplicado .btn { font-size: .8rem; padding: 2px 10px; }
+  .barra-img { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 2px 0 6px; }
   .campo .ayuda { font-size: .78rem; color: var(--gray); margin-top: 3px; }
   .campo .casilla { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--dark); cursor: pointer; }
   .campo .casilla input { width: auto; }
@@ -361,6 +362,19 @@
     }
     // Blog: la dirección se rellena sola a partir del título mientras esté vacía.
     if (estado.tabla === "posts") {
+      // Botón para subir imágenes encima del texto.
+      var archivo = el("input", { type: "file", accept: "image/*", hidden: "" });
+      var estadoImg = el("span", { class: "estado" });
+      var btnImg = el("button", { type: "button", class: "btn", texto: "📷 Subir imagen", onclick: function () { archivo.click(); } });
+      archivo.addEventListener("change", function () {
+        var f = archivo.files && archivo.files[0];
+        archivo.value = "";
+        if (!f) return;
+        btnImg.disabled = true;
+        subirImagen(f, campos.slug.value.trim() || aSlug(campos.titulo.value), campos.texto, estadoImg)
+          .then(function () { btnImg.disabled = false; });
+      });
+      campos.texto.parentNode.insertBefore(el("div", { class: "barra-img" }, [btnImg, archivo, estadoImg]), campos.texto);
       campos.titulo.addEventListener("blur", function () {
         if (!campos.slug.value.trim() && campos.titulo.value.trim()) {
           campos.slug.value = aSlug(campos.titulo.value);
@@ -464,6 +478,56 @@
     ficha.appendChild(acciones);
     var primero = campos[def.principal];
     if (primero && !fila) primero.focus();
+  }
+
+  // ------------------------------------------------------------- imágenes del blog
+  // Reduce la imagen en el navegador (máx. 1200 px, WebP) y la sube al bucket "blog".
+  var IMG_MAX = 1200, IMG_CALIDAD = 0.8;
+
+  function reducirImagen(f) {
+    if (f.type === "image/gif") return Promise.resolve({ blob: f, ext: "gif", tipo: "image/gif" }); // conserva la animación
+    return createImageBitmap(f).then(function (img) {
+      var k = Math.min(1, IMG_MAX / Math.max(img.width, img.height));
+      var lienzo = document.createElement("canvas");
+      lienzo.width = Math.round(img.width * k);
+      lienzo.height = Math.round(img.height * k);
+      lienzo.getContext("2d").drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      var aBlob = function (tipo) { return new Promise(function (ok) { lienzo.toBlob(ok, tipo, IMG_CALIDAD); }); };
+      return aBlob("image/webp").then(function (b) {
+        if (b && b.type === "image/webp") return { blob: b, ext: "webp", tipo: "image/webp", ancho: lienzo.width, alto: lienzo.height };
+        return aBlob("image/jpeg").then(function (j) { return { blob: j, ext: "jpg", tipo: "image/jpeg", ancho: lienzo.width, alto: lienzo.height }; });
+      });
+    });
+  }
+
+  function kb(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB"; }
+
+  function subirImagen(f, carpeta, area, aviso) {
+    function decir(t, mal) { aviso.textContent = t; aviso.className = "estado" + (mal ? " mal" : ""); }
+    if (!/^image\//.test(f.type)) { decir("Ese archivo no es una imagen.", true); return Promise.resolve(); }
+    decir("Reduciendo " + f.name + " (" + kb(f.size) + ")…");
+    return reducirImagen(f).then(function (r) {
+      if (r.blob.size > 5242880) throw new Error("sigue pesando " + kb(r.blob.size) + " (máximo 5 MB)");
+      var nombre = aSlug(f.name.replace(/\.[^.]+$/, "")) || "imagen";
+      var ruta = (carpeta || "sin-titulo") + "/" + Date.now().toString(36) + "-" + nombre + "." + r.ext;
+      decir("Subiendo (" + kb(r.blob.size) + ")…");
+      return sb.storage.from("blog").upload(ruta, r.blob, { contentType: r.tipo, cacheControl: "31536000", upsert: false })
+        .then(function (res) {
+          if (res.error) throw res.error;
+          var url = sb.storage.from("blog").getPublicUrl(ruta).data.publicUrl;
+          var alt = prompt("Descripción breve de la imagen (para quien no puede verla):", "") || "";
+          alt = alt.replace(/[\[\]]/g, "").trim();
+          var md = "![" + alt + "](" + url + ")";
+          var ini = area.selectionStart, fin = area.selectionEnd;
+          var antes = area.value.slice(0, ini);
+          var bloque = (antes && !/\n\n$/.test(antes) ? (/\n$/.test(antes) ? "\n" : "\n\n") : "") + md + "\n\n";
+          area.setRangeText(bloque, ini, fin, "end");
+          area.focus();
+          decir("Imagen subida: " + kb(f.size) + " → " + kb(r.blob.size) + (r.ancho ? " (" + r.ancho + "×" + r.alto + " px)" : "") + ". Recuerda pulsar Guardar.");
+        });
+    }).catch(function (e) {
+      decir("No se pudo subir: " + (e && e.message ? e.message : e), true);
+    });
   }
 
   // ------------------------------------------------------------- autocompletar vocabulario
