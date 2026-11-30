@@ -91,6 +91,15 @@ create policy "borrar notas" on public.notas
   using (user_id = auth.uid());
 
 -- ---------------------------------------------------------------
+-- Permisos de la API (por si el proyecto no los da solo a las tablas nuevas).
+-- Qué filas ve cada quien lo siguen decidiendo las políticas RLS de arriba.
+-- ---------------------------------------------------------------
+grant select on public.admins to authenticated;
+grant select on public.notas to anon, authenticated;
+grant insert, update, delete on public.notas to authenticated;
+grant execute on function public.es_admin(uuid) to anon, authenticated;
+
+-- ---------------------------------------------------------------
 -- Hacerte admin (una sola vez, después de registrarte en la web):
 --
 --   insert into public.admins (user_id)
