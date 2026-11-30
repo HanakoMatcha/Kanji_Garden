@@ -48,7 +48,7 @@ jobs:
             -H "apikey: sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9" -H "Content-Type: application/json" -d '{}' \
             | sha256sum | cut -d' ' -f1) || sb="sin-supabase"
           huella="${huella}-${sb}"
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -833,6 +833,9 @@ jobs:
           # Página independiente de Quartz (sandbox): /analizador/
           mkdir -p public/analizador public/static/kuromoji
           cp analizador.html public/analizador/index.html
+          # Editor de las tablas de Supabase (solo admins): /editor/
+          mkdir -p public/editor
+          cp editor.html public/editor/index.html
           # Datos del jardín para enlazar kanji, componentes, vocabulario y gramática.
           if [ -f analizador_datos.json ]; then
             cp analizador_datos.json public/static/analizador.json

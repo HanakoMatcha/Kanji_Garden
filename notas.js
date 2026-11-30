@@ -83,6 +83,7 @@
     caja.appendChild(el("span", { class: "kg-cuenta-quien", title: usuario.email, texto: (esAdmin ? "✿ " : "") + usuario.email }));
     caja.appendChild(el("div", { class: "kg-cuenta-botones" }, [
       el("button", { type: "button", class: "kg-btn", texto: "Mis notas", onclick: abrirMisNotas }),
+      esAdmin ? el("a", { class: "kg-btn", href: BASE + "/editor/", "data-router-ignore": "", texto: "Editor" }) : null,
       el("button", { type: "button", class: "kg-btn kg-btn-sec", texto: "Salir", onclick: function () { sb.auth.signOut(); } })
     ]));
   }
@@ -259,6 +260,7 @@
     ".kg-cuenta-botones{display:flex;gap:6px;flex-wrap:wrap}" +
     ".kg-btn{font:inherit;font-size:.8rem;padding:5px 12px;border-radius:8px;cursor:pointer;" +
     "border:1px solid var(--secondary);background:transparent;color:var(--secondary);transition:box-shadow .2s}" +
+    ".kg-btn{text-decoration:none!important;display:inline-block}" +
     ".kg-btn:hover{box-shadow:0 0 8px rgba(93,255,154,.3)}" +
     ".kg-btn-sec{border-color:var(--lightgray);color:var(--gray)}" +
     ".kg-enlace{font:inherit;background:none;border:none;padding:0;color:var(--secondary);cursor:pointer;text-decoration:underline}" +
