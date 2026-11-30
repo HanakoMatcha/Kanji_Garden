@@ -843,11 +843,12 @@ jobs:
         id: mes
         run: echo "mes=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
-      # RADKFILE y KANJIDIC2 casi nunca cambian y el servidor del EDRDG a veces no responde:
-      # el JSON ya generado se guarda en la caché de Actions y solo se renueva una vez al mes.
-      - name: Cachear datos del EDRDG para el buscador
+      # RADKFILE y KANJIDIC2 casi nunca cambian: el JSON ya generado se guarda en la caché de
+      # Actions y solo se renueva una vez al mes. Solo se guarda si de verdad se generó (paso
+      # "Guardar datos del EDRDG" más abajo), para no cachear un fallo de descarga.
+      - name: Recuperar datos del EDRDG de la caché
         id: cache-edrdg
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .edrdg-cache
           key: edrdg-buscador-${{ steps.mes.outputs.mes }}-${{ hashFiles('buscador_datos.cjs') }}
@@ -855,39 +856,58 @@ jobs:
             edrdg-buscador-
 
       - name: Publicar el buscador de kanji (dibujo y radicales)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # Página independiente de Quartz: /buscar/. El dibujo usa Google Input Tools desde el
           # navegador; los radicales, RADKFILE + KANJIDIC2 del EDRDG convertidos a JSON.
           mkdir -p public/buscar public/static .edrdg-cache
           cp buscador.html public/buscar/index.html
           json=.edrdg-cache/buscador.json
-          if [ "${{ steps.cache-edrdg.outputs.cache-hit }}" != "true" ]; then
+          if [ "${{ steps.cache-edrdg.outputs.cache-hit }}" = "true" ] && [ -s "$json" ]; then
+            echo "Radicales del EDRDG tomados de la caché de este mes"
+          else
             tmp=$(mktemp -d)
-            descargar() {
-              local destino="$1"; shift
-              for url in "$@"; do
-                if curl -fsSL --connect-timeout 15 --max-time 90 --retry 1 --retry-delay 5 -o "$destino" "$url"; then return 0; fi
-              done
-              return 1
-            }
-            if descargar "$tmp/kradzip.zip" http://ftp.edrdg.org/pub/Nihongo/kradzip.zip https://www.edrdg.org/pub/Nihongo/kradzip.zip \
-               && unzip -q -o "$tmp/kradzip.zip" -d "$tmp/krad"; then
-              radks=$(find "$tmp/krad" -type f -iname 'radkfile*' | sort)
-              kd=""
-              if descargar "$tmp/kanjidic2.xml.gz" https://www.edrdg.org/kanjidic/kanjidic2.xml.gz http://ftp.edrdg.org/pub/Nihongo/kanjidic2.xml.gz \
-                 && gunzip -f "$tmp/kanjidic2.xml.gz"; then
-                kd="--kanjidic $tmp/kanjidic2.xml"
-              else
-                echo "::warning::No se pudo descargar KANJIDIC2: los resultados por radical no irán ordenados por trazos"
+            nuevo=""
+            # 1) Los mismos datos del EDRDG en JSON, publicados por jmdict-simplified en GitHub Releases.
+            if gh release download -R scriptin/jmdict-simplified -D "$tmp/jms" \
+                 -p 'radkfile-*.json.zip' -p 'kanjidic2-en-*.json.zip' 2>&1; then
+              (cd "$tmp/jms" && for z in *.zip; do unzip -q -o "$z"; done)
+              rk=$(find "$tmp/jms" -iname 'radkfile*.json' | head -1)
+              kd=$(find "$tmp/jms" -iname 'kanjidic2*.json' | head -1)
+              if [ -n "$rk" ] && node buscador_datos.cjs "$tmp/b.json" ${kd:+--kanjidic "$kd"} "$rk"; then
+                nuevo="$tmp/b.json"; echo "Radicales tomados de jmdict-simplified"
               fi
-              node buscador_datos.cjs "$tmp/buscador.json" $kd $radks && mv "$tmp/buscador.json" "$json" \
-                || echo "::warning::No se pudo generar buscador.json"
+            fi
+            # 2) Respaldo: el servidor del EDRDG (a veces no responde desde Actions).
+            if [ -z "$nuevo" ]; then
+              descargar() {
+                local destino="$1"; shift
+                for url in "$@"; do
+                  if curl -fsSL --connect-timeout 15 --max-time 90 -o "$destino" "$url"; then return 0; fi
+                done
+                return 1
+              }
+              if descargar "$tmp/kradzip.zip" http://ftp.edrdg.org/pub/Nihongo/kradzip.zip https://www.edrdg.org/pub/Nihongo/kradzip.zip \
+                 && unzip -q -o "$tmp/kradzip.zip" -d "$tmp/krad"; then
+                radks=$(find "$tmp/krad" -type f -iname 'radkfile*' | sort)
+                kd=""
+                if descargar "$tmp/kanjidic2.xml.gz" https://www.edrdg.org/kanjidic/kanjidic2.xml.gz http://ftp.edrdg.org/pub/Nihongo/kanjidic2.xml.gz \
+                   && gunzip -f "$tmp/kanjidic2.xml.gz"; then
+                  kd="--kanjidic $tmp/kanjidic2.xml"
+                fi
+                if node buscador_datos.cjs "$tmp/b.json" $kd $radks; then
+                  nuevo="$tmp/b.json"; echo "Radicales tomados del servidor del EDRDG"
+                fi
+              fi
+            fi
+            if [ -n "$nuevo" ]; then
+              mv "$nuevo" "$json"
+              echo "guardar_cache=true" >> "$GITHUB_ENV"
             else
-              echo "::warning::El EDRDG no responde: se usa la última copia guardada de los radicales (si la hay)"
+              echo "::warning::No se pudieron descargar los radicales: se usa la última copia guardada (si la hay)"
             fi
             rm -rf "$tmp"
-          else
-            echo "Radicales del EDRDG tomados de la caché de este mes"
           fi
           if [ -s "$json" ]; then
             cp "$json" public/static/buscador.json
@@ -895,6 +915,13 @@ jobs:
           else
             echo "::warning::Sin datos de radicales: la pestaña de radicales no funcionará en este despliegue"
           fi
+
+      - name: Guardar datos del EDRDG en la caché
+        if: env.guardar_cache == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .edrdg-cache
+          key: edrdg-buscador-${{ steps.mes.outputs.mes }}-${{ hashFiles('buscador_datos.cjs') }}
 
       - name: Inyectar practicador, filtros de catálogo y contador de visitas en el head de todas las páginas
         run: |

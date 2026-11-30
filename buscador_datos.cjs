@@ -1,7 +1,11 @@
 // Genera los datos del buscador de kanji por radicales (buscador.html) a partir de los ficheros
 // RADKFILE / RADKFILE2 / RADKFILEX y KANJIDIC2 del EDRDG (los mismos que usa jisho.org).
 //
-// Uso: node buscador_datos.cjs <salida.json> [--kanjidic kanjidic2.xml] <radkfile> [<radkfile2> ...]
+// Uso: node buscador_datos.cjs <salida.json> [--kanjidic kanjidic2.xml|.json] <radkfile|radkfile.json> [...]
+//
+// Acepta los ficheros originales del EDRDG (RADKFILE en EUC-JP, kanjidic2.xml) o sus versiones
+// JSON de jmdict-simplified (radkfile-*.json, kanjidic2-en-*.json), que se descargan de
+// GitHub Releases y son más fiables desde Actions que el servidor del EDRDG.
 //
 // Salida: { r: [[radical, trazos, glifoVisible, "kanjis…"], …], t: { "<trazos>": "kanjis…" } }
 //   r: cada radical con los kanji que lo contienen (orden del fichero, que va por trazos).
@@ -26,6 +30,7 @@ function leerTexto(ruta) {
 }
 
 function leerRadkfile(ruta, radicales) {
+  if (/\.json$/i.test(ruta)) return leerRadkfileJson(ruta, radicales);
   let actual = null;
   for (const linea of leerTexto(ruta).split(/\r?\n/)) {
     if (!linea || linea.startsWith("#")) continue;
@@ -39,8 +44,26 @@ function leerRadkfile(ruta, radicales) {
   }
 }
 
+// jmdict-simplified: { radicals: { "一": { strokeCount: 1, kanji: ["一", ...] }, ... } }
+function leerRadkfileJson(ruta, radicales) {
+  const d = JSON.parse(fs.readFileSync(ruta, "utf8"));
+  for (const [glifo, r] of Object.entries(d.radicals || {})) {
+    if (!radicales.has(glifo)) radicales.set(glifo, { trazos: parseInt(r.strokeCount, 10) || 0, kanjis: new Set() });
+    const actual = radicales.get(glifo);
+    for (const k of r.kanji || []) actual.kanjis.add(k);
+  }
+}
+
 function leerTrazosKanjidic(ruta) {
   const trazos = new Map();
+  if (/\.json$/i.test(ruta)) {
+    // jmdict-simplified: { characters: [{ literal: "亜", misc: { strokeCounts: [7] } }, ...] }
+    for (const c of JSON.parse(fs.readFileSync(ruta, "utf8")).characters || []) {
+      const n = c.misc && c.misc.strokeCounts && c.misc.strokeCounts[0];
+      if (c.literal && n && !trazos.has(c.literal)) trazos.set(c.literal, n);
+    }
+    return trazos;
+  }
   const xml = fs.readFileSync(ruta, "utf8");
   const re = /<literal>([^<]+)<\/literal>[\s\S]*?<stroke_count>(\d+)<\/stroke_count>/g;
   let m;
@@ -65,7 +88,8 @@ function main() {
 
   const radicales = new Map();
   radks.filter((r) => fs.existsSync(r)).forEach((r) => leerRadkfile(r, radicales));
-  if (radicales.size === 0) throw new Error("No se encontró ningún radical en " + radks.join(", "));
+  // Menos de 200 radicales significa que el fichero no es lo que se esperaba (RADKFILE tiene 253).
+  if (radicales.size < 200) throw new Error(`Solo ${radicales.size} radicales en ${radks.join(", ")}: formato inesperado`);
 
   const r = Array.from(radicales.entries())
     .sort((a, b) => a[1].trazos - b[1].trazos)
