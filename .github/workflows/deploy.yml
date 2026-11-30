@@ -839,37 +839,62 @@ jobs:
           cp -r node_modules/kuromoji/dict public/static/kuromoji/dict
           du -sh public/static/kuromoji public/static/analizador.json 2>/dev/null || true
 
+      - name: Mes actual (clave de la caché del EDRDG)
+        id: mes
+        run: echo "mes=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      # RADKFILE y KANJIDIC2 casi nunca cambian y el servidor del EDRDG a veces no responde:
+      # el JSON ya generado se guarda en la caché de Actions y solo se renueva una vez al mes.
+      - name: Cachear datos del EDRDG para el buscador
+        id: cache-edrdg
+        uses: actions/cache@v4
+        with:
+          path: .edrdg-cache
+          key: edrdg-buscador-${{ steps.mes.outputs.mes }}-${{ hashFiles('buscador_datos.cjs') }}
+          restore-keys: |
+            edrdg-buscador-
+
       - name: Publicar el buscador de kanji (dibujo y radicales)
         run: |
           # Página independiente de Quartz: /buscar/. El dibujo usa Google Input Tools desde el
-          # navegador; los radicales, RADKFILE + KANJIDIC2 del EDRDG convertidos a JSON aquí.
-          mkdir -p public/buscar public/static
+          # navegador; los radicales, RADKFILE + KANJIDIC2 del EDRDG convertidos a JSON.
+          mkdir -p public/buscar public/static .edrdg-cache
           cp buscador.html public/buscar/index.html
-          tmp=$(mktemp -d)
-          descargar() {
-            local destino="$1"; shift
-            for url in "$@"; do
-              if curl -fsSL --retry 3 --max-time 120 -o "$destino" "$url"; then return 0; fi
-            done
-            return 1
-          }
-          if descargar "$tmp/kradzip.zip" http://ftp.edrdg.org/pub/Nihongo/kradzip.zip https://www.edrdg.org/pub/Nihongo/kradzip.zip \
-             && unzip -q -o "$tmp/kradzip.zip" -d "$tmp/krad"; then
-            radks=$(find "$tmp/krad" -type f -iname 'radkfile*' | sort)
-            kd=""
-            if descargar "$tmp/kanjidic2.xml.gz" https://www.edrdg.org/kanjidic/kanjidic2.xml.gz http://ftp.edrdg.org/pub/Nihongo/kanjidic2.xml.gz \
-               && gunzip -f "$tmp/kanjidic2.xml.gz"; then
-              kd="--kanjidic $tmp/kanjidic2.xml"
+          json=.edrdg-cache/buscador.json
+          if [ "${{ steps.cache-edrdg.outputs.cache-hit }}" != "true" ]; then
+            tmp=$(mktemp -d)
+            descargar() {
+              local destino="$1"; shift
+              for url in "$@"; do
+                if curl -fsSL --connect-timeout 15 --max-time 90 --retry 1 --retry-delay 5 -o "$destino" "$url"; then return 0; fi
+              done
+              return 1
+            }
+            if descargar "$tmp/kradzip.zip" http://ftp.edrdg.org/pub/Nihongo/kradzip.zip https://www.edrdg.org/pub/Nihongo/kradzip.zip \
+               && unzip -q -o "$tmp/kradzip.zip" -d "$tmp/krad"; then
+              radks=$(find "$tmp/krad" -type f -iname 'radkfile*' | sort)
+              kd=""
+              if descargar "$tmp/kanjidic2.xml.gz" https://www.edrdg.org/kanjidic/kanjidic2.xml.gz http://ftp.edrdg.org/pub/Nihongo/kanjidic2.xml.gz \
+                 && gunzip -f "$tmp/kanjidic2.xml.gz"; then
+                kd="--kanjidic $tmp/kanjidic2.xml"
+              else
+                echo "::warning::No se pudo descargar KANJIDIC2: los resultados por radical no irán ordenados por trazos"
+              fi
+              node buscador_datos.cjs "$tmp/buscador.json" $kd $radks && mv "$tmp/buscador.json" "$json" \
+                || echo "::warning::No se pudo generar buscador.json"
             else
-              echo "::warning::No se pudo descargar KANJIDIC2: los resultados por radical no irán ordenados por trazos"
+              echo "::warning::El EDRDG no responde: se usa la última copia guardada de los radicales (si la hay)"
             fi
-            node buscador_datos.cjs public/static/buscador.json $kd $radks \
-              || echo "::warning::No se pudo generar buscador.json: la pestaña de radicales no funcionará"
+            rm -rf "$tmp"
           else
-            echo "::warning::No se pudo descargar RADKFILE del EDRDG: la pestaña de radicales no funcionará"
+            echo "Radicales del EDRDG tomados de la caché de este mes"
           fi
-          rm -rf "$tmp"
-          du -sh public/static/buscador.json 2>/dev/null || true
+          if [ -s "$json" ]; then
+            cp "$json" public/static/buscador.json
+            du -sh public/static/buscador.json
+          else
+            echo "::warning::Sin datos de radicales: la pestaña de radicales no funcionará en este despliegue"
+          fi
 
       - name: Inyectar practicador, filtros de catálogo y contador de visitas en el head de todas las páginas
         run: |
