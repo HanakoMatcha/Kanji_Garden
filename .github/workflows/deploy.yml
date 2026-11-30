@@ -32,24 +32,16 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Calcular huella de las hojas y del código
+      - name: Calcular huella de los datos y del código
         id: hojas
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
           set -eo pipefail
-          urls=$(grep -ohE 'https://docs.google.com/spreadsheets/[A-Za-z0-9/_?=&.%-]+' build_test.js | sort -u || true)
-          huella="sin-huella-${{ github.run_id }}"
-          if [ -n "$urls" ]; then
-            huella=$(for u in $urls; do
-              curl -fsSL --retry 3 "$u" | sha256sum
-            done | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
-          fi
-          # Tablas maestras en Supabase: filas y última edición de cada una.
-          sb=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
+          # Datos en Supabase: filas y última edición de cada tabla.
+          huella=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
             -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}' \
-            | sha256sum | cut -d' ' -f1) || sb="sin-supabase"
-          huella="${huella}-${sb}"
+            | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
           codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
@@ -123,7 +115,7 @@ jobs:
       - name: Instalar dependencias del proyecto
         run: |
           npm ci --prefer-offline --no-audit --no-fund || npm install --no-audit --no-fund
-          npm install --no-save --no-audit --no-fund csv-parse kuromoji@0.1.2
+          npm install --no-save --no-audit --no-fund kuromoji@0.1.2
 
       - name: Limpiar contenido previo para modo test
         run: |
@@ -133,7 +125,7 @@ jobs:
           rm -rf public/*
           rm -rf .quartz-cache
 
-      - name: Descargar de Supabase (o Sheets) y generar Markdown
+      - name: Descargar de Supabase y generar Markdown
         run: node build_test.js
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,10 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { parse } from "csv-parse/sync";
 
-const URL_VOCAB = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRPaoyAEqHNS1o3bsskqc1jwBABpBXGqvxP5c1hA4zBtpgQbWv7dd0pLZqrmo72MtB8H--ppoiYYhDD/pub?gid=0&single=true&output=csv";
-const URL_KANJI = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRPaoyAEqHNS1o3bsskqc1jwBABpBXGqvxP5c1hA4zBtpgQbWv7dd0pLZqrmo72MtB8H--ppoiYYhDD/pub?gid=2092672219&single=true&output=csv";
-const URL_GRAMATICA = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQOWZ3YGAYOMWOzphDzwDscyI032508NemgrNRv_T09EVWIgo4KIcVPX85ALjFcV_SVoXYwuep9qFz0/pub?output=csv";
 const ASSETS_REPO = "HanakoMatcha/kanjium-assets";
 const ASSETS_CDN = `https://cdn.jsdelivr.net/gh/${ASSETS_REPO}@main`;
 const SIN_JLPT = "Sin nivel JLPT";
@@ -34,24 +30,13 @@ async function leerSupabase(tabla) {
   return filas;
 }
 
-// Lee la tabla de Supabase; si no existe o está vacía (migración a medias), usa la hoja.
-async function leerTabla(tabla, urlCsv, opcionesCsv = {}) {
-  if (!SUPABASE_KEY) {
-    console.log(`::warning::Falta el secret SUPABASE_SECRET_KEY: ${tabla} se lee de Google Sheets`);
-  } else try {
-    const filas = await leerSupabase(tabla);
-    if (filas.length) {
-      console.log(`  ${tabla}: ${filas.length} filas desde Supabase`);
-      return filas;
-    }
-    console.log(`  ${tabla}: tabla vacía en Supabase, se usa Google Sheets`);
-  } catch (e) {
-    console.log(`  ${tabla}: no se pudo leer de Supabase (${e.message}), se usa Google Sheets`);
-  }
-  const res = await fetch(urlCsv);
-  if (!res.ok) throw new Error(`Google Sheets ${tabla}: HTTP ${res.status}`);
-  const filas = parse(await res.text(), { columns: true, skip_empty_lines: true, bom: true, trim: true, ...opcionesCsv });
-  console.log(`  ${tabla}: ${filas.length} filas desde Google Sheets`);
+// Lee una tabla de Supabase. Si falla o está vacía se detiene el build, así la web
+// publicada se queda como estaba en vez de salir sin datos.
+async function leerTabla(tabla) {
+  if (!SUPABASE_KEY) throw new Error("Falta el secret SUPABASE_SECRET_KEY en GitHub");
+  const filas = await leerSupabase(tabla);
+  if (!filas.length) throw new Error(`La tabla ${tabla} de Supabase está vacía`);
+  console.log(`  ${tabla}: ${filas.length} filas desde Supabase`);
   return filas;
 }
 
@@ -763,7 +748,7 @@ async function main() {
 
   // 1. Kanjis
   console.log("Descargando y procesando kanjis...");
-  const kanjiRecords = await leerTabla("kanji", URL_KANJI);
+  const kanjiRecords = await leerTabla("kanji");
 
   const mapaSignificados = new Map();
   kanjiRecords.forEach((row) => {
@@ -960,7 +945,7 @@ ${seccionImagenes(comp)}`;
 
   // 3. Vocabulario
   console.log("Descargando y procesando vocabulario...");
-  const vocabRecords = await leerTabla("vocabulario", URL_VOCAB);
+  const vocabRecords = await leerTabla("vocabulario");
 
   const listaVocabCatalogo = [];
   // Texto de búsqueda por página de vocabulario: el workflow lo pone como "content"
@@ -1075,7 +1060,7 @@ ${bloqueTraducciones}
   };
   const tiposGramaticaVistos = new Map();
   try {
-    const gramRecords = await leerTabla("gramatica", URL_GRAMATICA, { relax_column_count: true });
+    const gramRecords = await leerTabla("gramatica");
 
     const kanjisExistentes = new Set(listaKanjisCatalogo.map((it) => it.kanji));
     const vocabExistente = new Set(listaVocabCatalogo.map((it) => it.palabra));
