@@ -43,7 +43,7 @@ jobs:
               curl -fsSL --retry 3 "$u" | sha256sum
             done | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
           fi
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'analizador.html', 'buscador.html', 'buscador_datos.js', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -853,7 +853,7 @@ jobs:
             done
             return 1
           }
-          if descargar "$tmp/kradzip.zip" https://ftp.edrdg.org/pub/Nihongo/kradzip.zip http://ftp.edrdg.org/pub/Nihongo/kradzip.zip \
+          if descargar "$tmp/kradzip.zip" http://ftp.edrdg.org/pub/Nihongo/kradzip.zip https://www.edrdg.org/pub/Nihongo/kradzip.zip \
              && unzip -q -o "$tmp/kradzip.zip" -d "$tmp/krad"; then
             radks=$(find "$tmp/krad" -type f -iname 'radkfile*' | sort)
             kd=""
@@ -863,7 +863,7 @@ jobs:
             else
               echo "::warning::No se pudo descargar KANJIDIC2: los resultados por radical no irán ordenados por trazos"
             fi
-            node buscador_datos.js public/static/buscador.json $kd $radks \
+            node buscador_datos.cjs public/static/buscador.json $kd $radks \
               || echo "::warning::No se pudo generar buscador.json: la pestaña de radicales no funcionará"
           else
             echo "::warning::No se pudo descargar RADKFILE del EDRDG: la pestaña de radicales no funcionará"

@@ -1,7 +1,7 @@
 // Genera los datos del buscador de kanji por radicales (buscador.html) a partir de los ficheros
 // RADKFILE / RADKFILE2 / RADKFILEX y KANJIDIC2 del EDRDG (los mismos que usa jisho.org).
 //
-// Uso: node buscador_datos.js <salida.json> [--kanjidic kanjidic2.xml] <radkfile> [<radkfile2> ...]
+// Uso: node buscador_datos.cjs <salida.json> [--kanjidic kanjidic2.xml] <radkfile> [<radkfile2> ...]
 //
 // Salida: { r: [[radical, trazos, glifoVisible, "kanjis…"], …], t: { "<trazos>": "kanjis…" } }
 //   r: cada radical con los kanji que lo contienen (orden del fichero, que va por trazos).
@@ -59,7 +59,7 @@ function main() {
     else radks.push(a);
   }
   if (!salida || radks.length === 0) {
-    console.error("Uso: node buscador_datos.js <salida.json> [--kanjidic kanjidic2.xml] <radkfile> [...]");
+    console.error("Uso: node buscador_datos.cjs <salida.json> [--kanjidic kanjidic2.xml] <radkfile> [...]");
     process.exit(1);
   }
 
