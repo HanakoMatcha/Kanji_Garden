@@ -204,11 +204,17 @@
         ]));
       });
 
+      var sugerir = el("p", { class: "kg-nota-invita" }, [
+        document.createTextNode("¿Ves un error en esta ficha? "),
+        el("button", { type: "button", class: "kg-enlace", texto: "Sugerir corrección", onclick: abrirSugerencia })
+      ]);
+
       if (!usuario) {
         panel.appendChild(el("p", { class: "kg-nota-invita" }, [
           el("button", { type: "button", class: "kg-enlace", texto: "Entra", onclick: abrirLogin }),
           document.createTextNode(" para guardar tus propias notas en esta página.")
         ]));
+        panel.appendChild(sugerir);
         return;
       }
 
@@ -249,7 +255,107 @@
         area,
         el("div", { class: "kg-nota-pie" }, pie)
       ]));
+      panel.appendChild(sugerir);
     });
+  }
+
+  // ------------------------------------------------------------- corazones del blog
+  // El build pone <div class="kg-corazon" data-post="slug"> al final de cada post.
+  function corazones() {
+    var caja = document.querySelector(".kg-corazon[data-post]");
+    if (!caja) return;
+    var slug = caja.getAttribute("data-post");
+    var mio = turno;
+    var dado = false, total = 0, ocupado = false;
+    var boton = el("button", { type: "button", class: "kg-corazon-btn", "aria-pressed": "false" });
+    var nota = el("span", { class: "kg-corazon-nota" });
+    caja.innerHTML = "";
+    caja.appendChild(boton);
+    caja.appendChild(nota);
+
+    function pintar() {
+      boton.textContent = (dado ? "♥ " : "♡ ") + total;
+      boton.setAttribute("aria-pressed", String(dado));
+      boton.setAttribute("aria-label", (dado ? "Quitar corazón" : "Dar corazón") + " (" + total + ")");
+      boton.classList.toggle("dado", dado);
+    }
+
+    var cuenta = sb.rpc("corazones_total", { s: slug });
+    var propio = usuario
+      ? sb.from("corazones").select("post_slug").eq("post_slug", slug).eq("user_id", usuario.id).maybeSingle()
+      : Promise.resolve({ data: null });
+    Promise.all([cuenta, propio]).then(function (r) {
+      if (mio !== turno) return;
+      total = r[0].data || 0;
+      dado = !!r[1].data;
+      pintar();
+    });
+
+    boton.addEventListener("click", function () {
+      if (!usuario) {
+        nota.textContent = "";
+        nota.appendChild(el("button", { type: "button", class: "kg-enlace", texto: "Entra", onclick: abrirLogin }));
+        nota.appendChild(document.createTextNode(" para dar corazón."));
+        return;
+      }
+      if (ocupado) return;
+      ocupado = true;
+      var antes = { dado: dado, total: total };
+      dado = !dado;
+      total += dado ? 1 : -1;
+      pintar();
+      var op = dado
+        ? sb.from("corazones").insert({ post_slug: slug, user_id: usuario.id })
+        : sb.from("corazones").delete().eq("post_slug", slug).eq("user_id", usuario.id);
+      op.then(function (res) {
+        ocupado = false;
+        if (res.error) { dado = antes.dado; total = antes.total; pintar(); nota.textContent = "No se pudo guardar."; }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------- buzón de sugerencias
+  function abrirSugerencia() {
+    var pagina = slugActual() || "index";
+    var texto = el("textarea", { rows: "5", maxlength: "4000", placeholder: "¿Qué hay que corregir o aclarar? Por ejemplo: «la lectura kun de este kanji está incompleta»." });
+    var contacto = el("input", { type: "text", maxlength: "200", placeholder: "Tu email (opcional, por si necesito preguntarte)" });
+    if (usuario) contacto.value = usuario.email || "";
+    var aviso = el("p", { class: "kg-aviso" });
+    var enviar = el("button", { type: "submit", class: "kg-btn", texto: "Enviar" });
+    var form = el("form", {
+      class: "kg-form",
+      onsubmit: function (e) {
+        e.preventDefault();
+        var t = texto.value.trim();
+        if (t.length < 3) { aviso.textContent = "Escribe un poco más."; return; }
+        enviar.disabled = true;
+        aviso.textContent = "Enviando…";
+        var fila = { pagina: pagina, texto: t, contacto: contacto.value.trim() || null };
+        if (usuario) fila.user_id = usuario.id;
+        sb.from("sugerencias").insert(fila).then(function (r) {
+          enviar.disabled = false;
+          if (r.error) { aviso.textContent = "No se pudo enviar: " + r.error.message; return; }
+          form.innerHTML = "";
+          form.appendChild(el("p", { texto: "¡Gracias! Lo reviso en cuanto pueda." }));
+        });
+      }
+    }, [
+      el("p", { class: "kg-aviso", texto: "Página: " + pagina }),
+      texto, contacto,
+      el("div", { class: "kg-cuenta-botones" }, [enviar]),
+      aviso
+    ]);
+    modal("Sugerir una corrección", form);
+  }
+
+  // Enlace al buzón en el pie de todas las páginas.
+  function enlacePie() {
+    var pie = document.querySelector("footer");
+    if (!pie || pie.querySelector(".kg-sugerir-pie")) return;
+    var p = el("p", { class: "kg-sugerir-pie" }, [
+      el("button", { type: "button", class: "kg-enlace", texto: "Sugerir una corrección", onclick: abrirSugerencia })
+    ]);
+    pie.appendChild(p);
   }
 
   // ------------------------------------------------------------- estilos
@@ -289,7 +395,18 @@
     ".kg-nota-mia textarea{resize:vertical;min-height:90px}" +
     ".kg-nota-pie{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:.8rem;color:var(--gray)}" +
     ".kg-estado{margin-left:auto}" +
-    ".kg-nota-invita{font-size:.85rem;color:var(--gray);margin:0}";
+    ".kg-nota-invita{font-size:.85rem;color:var(--gray);margin:0}" +
+    ".kg-form textarea{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--lightgray);" +
+    "background:rgba(255,255,255,.03);color:var(--dark);box-sizing:border-box;width:100%;resize:vertical}" +
+    ".kg-corazon{display:flex;align-items:center;gap:10px;margin:2rem 0 1rem;flex-wrap:wrap}" +
+    ".kg-corazon-btn{font:inherit;font-size:1.1rem;padding:6px 16px;border-radius:999px;cursor:pointer;" +
+    "border:1px solid var(--lightgray);background:transparent;color:var(--gray);transition:all .2s}" +
+    ".kg-corazon-btn:hover{border-color:var(--tertiary);color:var(--tertiary)}" +
+    ".kg-corazon-btn.dado{border-color:var(--tertiary);color:var(--tertiary);background:rgba(255,79,216,.08)}" +
+    ".kg-corazon-nota{font-size:.85rem;color:var(--gray)}" +
+    ".blog-fecha{color:var(--gray);font-size:.9rem;margin-top:0}" +
+    ".blog-resumen{font-size:1.1rem;color:var(--darkgray);border-left:3px solid var(--secondary);padding-left:12px}" +
+    ".kg-sugerir-pie{font-size:.85rem;margin:.4rem 0 0}";
   document.head.appendChild(css);
 
   // ------------------------------------------------------------- arranque
@@ -297,6 +414,8 @@
     if (!sb) return;
     cajaLateral();
     panelPagina();
+    corazones();
+    enlacePie();
   }
 
   cargarSdk().then(function () {

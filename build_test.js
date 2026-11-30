@@ -11,11 +11,11 @@ const SIN_JLPT = "Sin nivel JLPT";
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://hkobulaglbllhosujlqz.supabase.co";
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || "";
 
-async function leerSupabase(tabla) {
+async function leerSupabase(tabla, filtro = "") {
   const filas = [];
   const paso = 1000; // máximo de filas por petición en Supabase
   for (let desde = 0; ; desde += paso) {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?select=*&order=id`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?select=*&order=id${filtro}`, {
       headers: { apikey: SUPABASE_KEY, Range: `${desde}-${desde + paso - 1}`, "Range-Unit": "items" },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
@@ -1256,7 +1256,53 @@ ${ejemplos.join("\n")}
     });
   }
 
-  // 6. Portada principal
+  // 6. Blog: posts publicados desde Supabase (escritos en el editor, pestaña Blog).
+  let postsBlog = [];
+  if (SUPABASE_KEY) {
+    try {
+      postsBlog = await leerSupabase("posts", "&publicado=is.true");
+    } catch (e) {
+      console.log(`::warning::No se pudo leer el blog: ${e.message}`);
+    }
+  }
+  postsBlog.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(a.titulo).localeCompare(String(b.titulo)));
+  if (postsBlog.length) {
+    console.log(`Generando blog: ${postsBlog.length} posts`);
+    const dirBlog = path.join(CONTENT_DIR, "blog");
+    fs.mkdirSync(dirBlog, { recursive: true });
+    const etiquetaSegura = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    const fechaLarga = (f) => {
+      const d = new Date(`${f}T12:00:00Z`);
+      return isNaN(d) ? String(f) : d.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    };
+    for (const post of postsBlog) {
+      const etiquetas = [...new Set(String(post.etiquetas || "").split(/[,;]+/).map((t) => etiquetaSegura(t.trim())).filter(Boolean))];
+      const md = `---
+title: "${yamlStr(post.titulo || post.slug)}"
+date: ${post.fecha}
+tags:
+  - blog
+${etiquetas.map((t) => `  - ${t}`).join("\n")}
+---
+<p class="blog-fecha">${escaparHtml(fechaLarga(post.fecha))}</p>
+${post.resumen ? `<p class="blog-resumen">${escaparHtml(post.resumen)}</p>\n` : ""}
+${post.texto || ""}
+
+<div class="kg-corazon" data-post="${escaparHtml(post.slug)}"></div>
+`;
+      escribirSiCambio(path.join(dirBlog, `${post.slug}.md`), md);
+    }
+    const indiceBlog = `---
+title: "Blog"
+---
+Textos sobre kanji, etimología e historia de Japón.
+
+${postsBlog.map((p) => `- **[[blog/${p.slug}|${String(p.titulo || p.slug).replace(/[\[\]|]/g, "")}]]** · ${fechaLarga(p.fecha)}${p.resumen ? `<br>${escaparHtml(p.resumen)}` : ""}`).join("\n")}
+`;
+    escribirSiCambio(path.join(dirBlog, "index.md"), indiceBlog);
+  }
+
+  // 7. Portada principal
   const indexMd = `---
 title: "Inicio"
 showDate: false
@@ -1301,6 +1347,11 @@ Base de datos viva e interconectada a partir de Google Sheets.
     <div style="font-size: 2.2rem; margin-bottom: 6px; color: var(--tertiary);">文</div>
     <div style="font-weight: bold; font-size: 1.15rem; color: var(--dark);">Gramática</div>
     <div style="font-size: 0.85rem; color: var(--gray);">${listaGramaticaCatalogo.length} puntos gramaticales</div>
+  </a>` : ""}${postsBlog.length > 0 ? `
+  <a href="./blog/" class="card-dashboard" style="padding: 20px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--lightgray); display: block; text-decoration: none;">
+    <div style="font-size: 2.2rem; margin-bottom: 6px; color: var(--secondary);">筆</div>
+    <div style="font-weight: bold; font-size: 1.15rem; color: var(--dark);">Blog</div>
+    <div style="font-size: 0.85rem; color: var(--gray);">${postsBlog.length} ${postsBlog.length === 1 ? "texto" : "textos"} sobre kanji, etimología e historia</div>
   </a>` : ""}
 </div>
 
@@ -1330,7 +1381,7 @@ ${["n5", "n4", "n3", "n2", "n1"]
 </div>
 
 <div class="seccion-oculta-grafo">
-[[kanji/|Kanjis]] [[vocab/|Vocabulario]] [[componentes/|Componentes]]${listaGramaticaCatalogo.length > 0 ? " [[gramatica/|Gramática]]" : ""}
+[[kanji/|Kanjis]] [[vocab/|Vocabulario]] [[componentes/|Componentes]]${listaGramaticaCatalogo.length > 0 ? " [[gramatica/|Gramática]]" : ""}${postsBlog.length > 0 ? " [[blog/|Blog]]" : ""}
 [[colecciones/jlpt-n5/|N5]] [[colecciones/jlpt-n4/|N4]] [[colecciones/jlpt-n3/|N3]] [[colecciones/jlpt-n2/|N2]] [[colecciones/jlpt-n1/|N1]]
 [[colecciones/joyo/|Jōyō]] [[colecciones/jinmeiyo/|Jinmeiyō]] [[colecciones/kyuujitai/|Kyūjitai]] [[colecciones/hyougaiji/|Hyōgaiji]]
 </div>

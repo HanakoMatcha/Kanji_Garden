@@ -44,6 +44,7 @@
   }
   .pestanas button[aria-selected="true"], .btn.prim { border-color: var(--secondary); color: var(--secondary); font-weight: 600; }
   .btn:hover { border-color: var(--secondary); }
+  a.btn { text-decoration: none; display: inline-block; }
   .btn:disabled { opacity: .5; cursor: default; }
   .btn.peligro { color: var(--error); }
   .btn.peligro:hover { border-color: var(--error); }
@@ -83,6 +84,10 @@
   .duplicado .dup { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .duplicado .dup span { color: var(--darkgray); }
   .duplicado .btn { font-size: .8rem; padding: 2px 10px; }
+  .campo .ayuda { font-size: .78rem; color: var(--gray); margin-top: 3px; }
+  .campo .casilla { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--dark); cursor: pointer; }
+  .campo .casilla input { width: auto; }
+  textarea[rows="18"] { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: .9rem; }
   .aviso { border: 1px solid var(--lightgray); border-radius: 12px; padding: 20px; margin: 2rem 0; }
 </style>
 </head>
@@ -130,8 +135,50 @@
       principal: "Grammar point", resumen: ["Meaning", "JLPT Level"],
       buscar: ["Grammar point", "Reading", "Meaning"],
       largas: ["Meaning", "Explanation", "Examples"]
+    },
+    posts: {
+      nombre: "Blog",
+      columnas: ["titulo", "slug", "fecha", "resumen", "etiquetas", "texto", "publicado"],
+      etiquetas: {
+        titulo: "Título", slug: "Dirección (slug)", fecha: "Fecha", resumen: "Resumen (opcional)",
+        etiquetas: "Etiquetas (separadas por comas)", texto: "Texto (Markdown)", publicado: "Publicado"
+      },
+      ayudas: {
+        slug: "Solo minúsculas, números y guiones. Será …/blog/esta-direccion. Se rellena sola a partir del título.",
+        texto: "Markdown: ## Subtítulo, **negrita**, *cursiva*, - listas. Enlaza fichas con [[kanji/日|日]] o [[vocab/電車|電車]].",
+        publicado: "Si no está marcado es un borrador: no aparece en la web."
+      },
+      tipos: { fecha: "fecha", texto: "md", publicado: "bool" },
+      principal: "titulo", unico: "slug", resumen: ["fecha", "publicado", "resumen"],
+      buscar: ["titulo", "texto", "etiquetas"],
+      largas: ["resumen"],
+      orden: [["fecha", false], ["id", false]],
+      textos: { publicado: ["publicado", "borrador"] }
+    },
+    sugerencias: {
+      nombre: "Sugerencias",
+      columnas: ["pagina", "texto", "contacto", "creada", "resuelta"],
+      etiquetas: { pagina: "Página", texto: "Sugerencia", contacto: "Contacto", creada: "Recibida", resuelta: "Resuelta" },
+      tipos: { pagina: "solo", texto: "solo", contacto: "solo", creada: "solo", resuelta: "bool" },
+      principal: "texto", unico: null, resumen: ["resuelta", "pagina"],
+      buscar: ["texto", "pagina", "contacto"],
+      largas: ["texto"],
+      orden: [["resuelta", true], ["creada", false]],
+      textos: { resuelta: ["resuelta", "pendiente"] },
+      nuevo: false
     }
   };
+  function etiqueta(def, c) { return (def.etiquetas && def.etiquetas[c]) || c; }
+  function tipo(def, c) { return (def.tipos && def.tipos[c]) || "texto"; }
+  function mostrar(def, c, v) {
+    if (typeof v === "boolean") return def.textos && def.textos[c] ? def.textos[c][v ? 0 : 1] : (v ? "sí" : "no");
+    if (c === "creada" && v) return new Date(v).toLocaleString();
+    return v;
+  }
+  function aSlug(t) {
+    return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+  }
   var POR_PAGINA = 50;
 
   // Autocompletado de vocabulario: columna → idioma de Google Translate.
@@ -179,10 +226,16 @@
     app.innerHTML = "";
     var pestanas = el("div", { class: "pestanas", role: "tablist" });
     Object.keys(TABLAS).forEach(function (t) {
-      pestanas.appendChild(el("button", {
+      var b = el("button", {
         type: "button", role: "tab", "aria-selected": String(t === estado.tabla), texto: TABLAS[t].nombre,
         onclick: function () { estado.tabla = t; estado.filtro = ""; estado.actual = null; pintar(); buscar(); }
-      }));
+      });
+      pestanas.appendChild(b);
+      if (t === "sugerencias") {
+        sb.from("sugerencias").select("id", { count: "exact", head: true }).eq("resuelta", false).then(function (r) {
+          if (r.count) b.textContent = TABLAS[t].nombre + " (" + r.count + ")";
+        });
+      }
     });
     entrada = el("input", { type: "search", placeholder: "Buscar en " + TABLAS[estado.tabla].nombre.toLowerCase() + "…", value: estado.filtro });
     var temporizador;
@@ -192,11 +245,12 @@
     });
     var barra = el("div", { class: "barra" }, [
       entrada,
-      el("button", { type: "button", class: "btn prim", texto: "+ Nueva", onclick: function () { abrir(null); } })
+      TABLAS[estado.tabla].nuevo === false ? null
+        : el("button", { type: "button", class: "btn prim", texto: "+ Nueva", onclick: function () { abrir(null); } })
     ]);
     info = el("p", { class: "info" });
     lista = el("div", { class: "lista" });
-    ficha = el("section", { class: "ficha" }, [el("p", { class: "info", texto: "Elige una fila o pulsa «+ Nueva»." })]);
+    ficha = el("section", { class: "ficha" }, [el("p", { class: "info", texto: TABLAS[estado.tabla].nuevo === false ? "Elige una fila." : "Elige una fila o pulsa «+ Nueva»." })]);
     app.appendChild(pestanas);
     app.appendChild(barra);
     app.appendChild(el("div", { class: "rejilla" }, [el("div", {}, [info, lista]), ficha]));
@@ -205,7 +259,8 @@
 
   function consulta() {
     var def = TABLAS[estado.tabla];
-    var q = sb.from(estado.tabla).select("*", { count: "exact" }).order("id", { ascending: true });
+    var q = sb.from(estado.tabla).select("*", { count: "exact" });
+    (def.orden || [["id", true]]).forEach(function (o) { q = q.order(o[0], { ascending: o[1] }); });
     // Quita los caracteres que tienen significado en los filtros de la API.
     var f = estado.filtro.trim().replace(/[,()"\\*%]/g, " ").trim();
     if (f) q = q.or(def.buscar.map(function (c) { return '"' + c + '".ilike.*' + f + "*"; }).join(","));
@@ -233,8 +288,8 @@
         type: "button", class: "fila" + (estado.actual && estado.actual.id === f.id ? " activa" : ""),
         onclick: function () { abrir(f); pintarLista(); }
       }, [
-        el("span", { class: "principal", texto: f[def.principal] || "—" }),
-        el("span", { class: "resto", texto: def.resumen.map(function (c) { return f[c]; }).filter(Boolean).join(" · ") })
+        el("span", { class: "principal", texto: String(f[def.principal] || "—").slice(0, 60) }),
+        el("span", { class: "resto", texto: def.resumen.map(function (c) { return mostrar(def, c, f[c]); }).filter(Boolean).join(" · ") })
       ]));
     });
     if (estado.hayMas) lista.appendChild(el("button", { type: "button", class: "btn", texto: "Cargar más", onclick: function () { buscar(true); } }));
@@ -250,20 +305,22 @@
     var duplicados = [];
 
     // Busca filas con el mismo valor principal (sin contar la que se está editando).
+    var colUnica = def.unico === undefined ? def.principal : def.unico;
     function comprobarDuplicados() {
-      var valor = campos[def.principal].value.trim();
+      if (!colUnica) return Promise.resolve([]);
+      var valor = campos[colUnica].value.trim();
       if (!valor) { duplicados = []; avisoDup.innerHTML = ""; return Promise.resolve([]); }
-      var q = sb.from(estado.tabla).select("*").eq(def.principal, valor).limit(5);
+      var q = sb.from(estado.tabla).select("*").eq(colUnica, valor).limit(5);
       if (fila) q = q.neq("id", fila.id);
       return q.then(function (r) {
-        if (valor !== campos[def.principal].value.trim()) return duplicados; // ya cambió
+        if (valor !== campos[colUnica].value.trim()) return duplicados; // ya cambió
         duplicados = r.data || [];
         avisoDup.innerHTML = "";
         if (!duplicados.length) return duplicados;
         avisoDup.appendChild(el("strong", { texto: "⚠ Ya existe" + (duplicados.length > 1 ? "n " + duplicados.length + " entradas" : "") + " con «" + valor + "»:" }));
         duplicados.forEach(function (d) {
           avisoDup.appendChild(el("div", { class: "dup" }, [
-            el("span", { texto: def.resumen.map(function (c) { return d[c]; }).filter(Boolean).join(" · ") || "(sin más datos)" }),
+            el("span", { texto: [d[def.principal]].concat(def.resumen.map(function (c) { return mostrar(def, c, d[c]); })).filter(Boolean).join(" · ") || "(sin más datos)" }),
             el("button", { type: "button", class: "btn", texto: "Abrir", onclick: function () { abrir(d); pintarLista(); } })
           ]));
         });
@@ -271,23 +328,46 @@
       });
     }
     ficha.innerHTML = "";
-    ficha.appendChild(el("h2", { texto: fila ? "Editar: " + (fila[def.principal] || "") : "Nueva entrada · " + def.nombre }));
+    ficha.appendChild(el("h2", { texto: fila ? (def.nuevo === false ? def.nombre : "Editar: " + String(fila[def.principal] || "").slice(0, 60)) : "Nueva entrada · " + def.nombre }));
 
     def.columnas.forEach(function (c) {
-      var larga = def.largas.indexOf(c) !== -1 || (fila && String(fila[c] || "").length > 60);
-      var control = larga ? el("textarea", { rows: "3" }) : el("input", { type: "text" });
-      control.value = (fila && fila[c]) || "";
+      var t = tipo(def, c), valor = fila ? fila[c] : null, control;
+      if (t === "bool") {
+        control = el("input", { type: "checkbox" });
+        control.checked = valor === true;
+      } else {
+        var larga = t === "md" || def.largas.indexOf(c) !== -1 || String(valor || "").length > 60;
+        control = larga ? el("textarea", { rows: t === "md" ? "18" : "3" }) : el("input", { type: t === "fecha" ? "date" : "text" });
+        control.value = t === "solo" ? (mostrar(def, c, valor) || "") : (valor == null ? "" : valor);
+        if (t === "fecha" && !control.value) control.value = new Date().toISOString().slice(0, 10);
+        if (t === "solo") control.readOnly = true;
+      }
       campos[c] = control;
       var auto = esVocab && (c === "かな" || c === "Pinyin" || c === "Simplified Chinese" || TRADUCCIONES[c]);
-      ficha.appendChild(el("div", { class: "campo" + (auto ? " auto" : "") }, [el("label", { texto: c }), control]));
-      if (c === def.principal) ficha.appendChild(avisoDup);
+      var ayuda = def.ayudas && def.ayudas[c] ? el("div", { class: "ayuda", texto: def.ayudas[c] }) : null;
+      var bloque = t === "bool"
+        ? el("div", { class: "campo" }, [el("label", { class: "casilla" }, [control, " " + etiqueta(def, c)]), ayuda])
+        : el("div", { class: "campo" + (auto ? " auto" : "") }, [el("label", { texto: etiqueta(def, c) }), control, ayuda]);
+      ficha.appendChild(bloque);
+      if (c === colUnica) ficha.appendChild(avisoDup);
     });
-    var temporizadorDup;
-    campos[def.principal].addEventListener("input", function () {
-      clearTimeout(temporizadorDup);
-      temporizadorDup = setTimeout(comprobarDuplicados, 400);
-    });
-    if (!fila) comprobarDuplicados();
+    if (colUnica) {
+      var temporizadorDup;
+      campos[colUnica].addEventListener("input", function () {
+        clearTimeout(temporizadorDup);
+        temporizadorDup = setTimeout(comprobarDuplicados, 400);
+      });
+      if (!fila) comprobarDuplicados();
+    }
+    // Blog: la dirección se rellena sola a partir del título mientras esté vacía.
+    if (estado.tabla === "posts") {
+      campos.titulo.addEventListener("blur", function () {
+        if (!campos.slug.value.trim() && campos.titulo.value.trim()) {
+          campos.slug.value = aSlug(campos.titulo.value);
+          comprobarDuplicados();
+        }
+      });
+    }
 
     var estadoTxt = el("span", { class: "estado" });
     function decir(t, mal) { estadoTxt.textContent = t; estadoTxt.className = "estado" + (mal ? " mal" : ""); }
@@ -308,11 +388,24 @@
       type: "button", class: "btn prim", texto: "Guardar",
       onclick: function () {
         var datos = {};
-        def.columnas.forEach(function (c) { var v = campos[c].value.trim(); datos[c] = v === "" ? null : v; });
-        if (!datos[def.principal]) return decir("Falta «" + def.principal + "».", true);
+        def.columnas.forEach(function (c) {
+          var t = tipo(def, c);
+          if (t === "solo") return;
+          if (t === "bool") { datos[c] = campos[c].checked; return; }
+          var v = campos[c].value.trim();
+          datos[c] = v === "" ? null : v;
+        });
+        if (estado.tabla === "posts") {
+          datos.slug = aSlug(datos.slug || datos.titulo);
+          campos.slug.value = datos.slug;
+          if (datos.texto == null) datos.texto = "";
+          if (!datos.slug) return decir("Falta el título.", true);
+        }
+        if (tipo(def, def.principal) !== "solo" && !datos[def.principal]) return decir("Falta «" + etiqueta(def, def.principal) + "».", true);
         decir("Comprobando duplicados…");
         comprobarDuplicados().then(function (dups) {
-          if (dups.length && !confirm("Ya existe «" + datos[def.principal] + "» en " + def.nombre.toLowerCase() + ". ¿Guardar de todos modos?")) {
+          if (dups.length && estado.tabla === "posts") return decir("Ya hay un post con esa dirección: cámbiala.", true);
+          if (dups.length && !confirm("Ya existe «" + datos[colUnica] + "» en " + def.nombre.toLowerCase() + ". ¿Guardar de todos modos?")) {
             return decir("No se guardó: ya existe.", true);
           }
           decir("Guardando…");
@@ -327,7 +420,7 @@
           fila = r.data;
           estado.actual = r.data;
           pintarLista();
-          decir("Guardado. Se verá en el jardín en la próxima publicación.");
+          decir(estado.tabla === "sugerencias" ? "Guardado." : "Guardado. Se verá en el jardín en la próxima publicación.");
         }
       }
     }));
@@ -346,6 +439,26 @@
           });
         }
       }));
+    }
+    if (fila && estado.tabla === "sugerencias" && fila.pagina) {
+      var pag = fila.pagina === "index" ? "" : fila.pagina;
+      acciones.appendChild(el("a", { class: "btn", href: BASE + "/" + pag.split("/").map(encodeURIComponent).join("/"), target: "_blank", rel: "noopener", texto: "Ver página ↗" }));
+      var m = /^(kanji|vocab|gramatica)\/(.+)$/.exec(fila.pagina);
+      if (m) {
+        acciones.appendChild(el("button", {
+          type: "button", class: "btn", texto: "Buscar la entrada",
+          onclick: function () {
+            estado.tabla = m[1] === "vocab" ? "vocabulario" : m[1];
+            estado.filtro = m[1] === "gramatica" ? m[2].replace(/-/g, " ") : m[2];
+            estado.actual = null;
+            pintar();
+            buscar();
+          }
+        }));
+      }
+    }
+    if (fila && estado.tabla === "posts" && fila.publicado) {
+      acciones.appendChild(el("a", { class: "btn", href: BASE + "/blog/" + fila.slug, target: "_blank", rel: "noopener", texto: "Ver en la web ↗" }));
     }
     acciones.appendChild(estadoTxt);
     ficha.appendChild(acciones);

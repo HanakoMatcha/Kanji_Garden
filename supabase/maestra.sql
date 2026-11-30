@@ -184,7 +184,7 @@ declare
   r text;
   huella text := '';
 begin
-  foreach t in array array['kanji', 'vocabulario', 'gramatica'] loop
+  foreach t in array array['kanji', 'vocabulario', 'gramatica', 'posts'] loop
     if to_regclass('public.' || t) is not null then
       execute format('select count(*) || ''@'' || coalesce(max(actualizada)::text, '''') from public.%I', t) into r;
       huella := huella || t || ':' || r || ';';

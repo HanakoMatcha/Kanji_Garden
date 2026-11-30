@@ -943,7 +943,7 @@ jobs:
               "<script data-persist>" + jsVisitas + "</script>" +
               "<script data-persist>" + jsNotas + "</script>" +
               "<script data-persist>" + jsBuscador + "</script>";
-            const firma = " · Adapted and expanded by Arantxa De Haro";
+            const firma = " · Adapted and expanded by Arantxa De Haro · Contacto: <a href=\"mailto:kanjigarden.notif@gmail.com\">kanjigarden.notif@gmail.com</a>";
             let n = 0;
             (function recorrer(dir) {
               for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
