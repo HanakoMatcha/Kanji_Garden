@@ -9,10 +9,10 @@
   // La clave "anon" está pensada para ir en el navegador: lo que protege
   // las notas son las políticas RLS del esquema, no ocultar esta clave.
   var SUPABASE_URL = "https://hkobulaglbllhosujlqz.supabase.co";
-  var SUPABASE_ANON_KEY = "";
+  var SUPABASE_ANON_KEY = "sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9";
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
 
-  var SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
+  var SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js";
   var BASE = location.pathname.indexOf("/Kanji_Garden") === 0 ? "/Kanji_Garden" : "";
   var SECCIONES = /^(kanji|vocab|componentes|gramatica)\/(?!index$|pagina-\d+$)[^/]+$/;
 
