@@ -6,9 +6,10 @@
 -- el CSV descargado de Google Sheets se importa tal cual y build_test.js lee las
 -- filas igual que antes. Todas son texto, como en la hoja.
 --
--- Permisos: todo el mundo puede leer (el sitio es público y el build lee con la
--- clave publicable); solo las admins pueden añadir, editar o borrar. Desde el
--- Table Editor del panel de Supabase siempre puedes editar como dueña del proyecto.
+-- Permisos: tablas privadas. Solo las admins pueden leerlas y editarlas (desde el
+-- editor de la web). El build de GitHub las lee con la clave secreta (service_role,
+-- guardada como secret SUPABASE_SECRET_KEY), que se salta RLS. Desde el Table Editor
+-- del panel de Supabase siempre puedes verlas y editarlas como dueña del proyecto.
 
 -- ---------------------------------------------------------------
 -- kanji
@@ -58,7 +59,7 @@ alter table public.kanji enable row level security;
 
 drop policy if exists "leer kanji" on public.kanji;
 create policy "leer kanji" on public.kanji
-  for select to anon, authenticated using (true);
+  for select to authenticated using (public.es_admin());
 
 drop policy if exists "admin crea kanji" on public.kanji;
 create policy "admin crea kanji" on public.kanji
@@ -72,8 +73,8 @@ drop policy if exists "admin borra kanji" on public.kanji;
 create policy "admin borra kanji" on public.kanji
   for delete to authenticated using (public.es_admin());
 
-grant select on public.kanji to anon, authenticated;
-grant insert, update, delete on public.kanji to authenticated;
+revoke all on public.kanji from anon;
+grant select, insert, update, delete on public.kanji to authenticated;
 
 -- ---------------------------------------------------------------
 -- gramatica
@@ -98,7 +99,7 @@ alter table public.gramatica enable row level security;
 
 drop policy if exists "leer gramatica" on public.gramatica;
 create policy "leer gramatica" on public.gramatica
-  for select to anon, authenticated using (true);
+  for select to authenticated using (public.es_admin());
 
 drop policy if exists "admin crea gramatica" on public.gramatica;
 create policy "admin crea gramatica" on public.gramatica
@@ -112,8 +113,8 @@ drop policy if exists "admin borra gramatica" on public.gramatica;
 create policy "admin borra gramatica" on public.gramatica
   for delete to authenticated using (public.es_admin());
 
-grant select on public.gramatica to anon, authenticated;
-grant insert, update, delete on public.gramatica to authenticated;
+revoke all on public.gramatica from anon;
+grant select, insert, update, delete on public.gramatica to authenticated;
 
 -- ---------------------------------------------------------------
 -- vocabulario
@@ -141,7 +142,7 @@ alter table public.vocabulario enable row level security;
 
 drop policy if exists "leer vocabulario" on public.vocabulario;
 create policy "leer vocabulario" on public.vocabulario
-  for select to anon, authenticated using (true);
+  for select to authenticated using (public.es_admin());
 
 drop policy if exists "admin crea vocabulario" on public.vocabulario;
 create policy "admin crea vocabulario" on public.vocabulario
@@ -155,8 +156,8 @@ drop policy if exists "admin borra vocabulario" on public.vocabulario;
 create policy "admin borra vocabulario" on public.vocabulario
   for delete to authenticated using (public.es_admin());
 
-grant select on public.vocabulario to anon, authenticated;
-grant insert, update, delete on public.vocabulario to authenticated;
+revoke all on public.vocabulario from anon;
+grant select, insert, update, delete on public.vocabulario to authenticated;
 
 -- ---------------------------------------------------------------
 -- Huella de los datos: el workflow la consulta para saber si algo cambió
@@ -184,4 +185,6 @@ begin
 end;
 $$;
 
-grant execute on function public.huella_maestra() to anon, authenticated;
+-- Solo el workflow (clave secreta) puede consultarla.
+revoke execute on function public.huella_maestra() from public, anon, authenticated;
+grant execute on function public.huella_maestra() to service_role;

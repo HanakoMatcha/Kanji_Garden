@@ -9,10 +9,11 @@ const ASSETS_REPO = "HanakoMatcha/kanjium-assets";
 const ASSETS_CDN = `https://cdn.jsdelivr.net/gh/${ASSETS_REPO}@main`;
 const SIN_JLPT = "Sin nivel JLPT";
 
-// Tablas maestras en Supabase (esquema en supabase/maestra.sql). La clave publicable
-// solo permite leer: escribir lo deciden las políticas RLS (solo admins).
+// Tablas maestras en Supabase (esquema en supabase/maestra.sql). Son privadas: el build
+// las lee con la clave secreta, que llega del secret SUPABASE_SECRET_KEY de GitHub.
+// Nunca escribir esa clave en el código.
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://hkobulaglbllhosujlqz.supabase.co";
-const SUPABASE_KEY = process.env.SUPABASE_KEY || "sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9";
+const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || "";
 
 async function leerSupabase(tabla) {
   const filas = [];
@@ -35,7 +36,9 @@ async function leerSupabase(tabla) {
 
 // Lee la tabla de Supabase; si no existe o está vacía (migración a medias), usa la hoja.
 async function leerTabla(tabla, urlCsv, opcionesCsv = {}) {
-  try {
+  if (!SUPABASE_KEY) {
+    console.log(`::warning::Falta el secret SUPABASE_SECRET_KEY: ${tabla} se lee de Google Sheets`);
+  } else try {
     const filas = await leerSupabase(tabla);
     if (filas.length) {
       console.log(`  ${tabla}: ${filas.length} filas desde Supabase`);
