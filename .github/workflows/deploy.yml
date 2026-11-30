@@ -43,7 +43,7 @@ jobs:
               curl -fsSL --retry 3 "$u" | sha256sum
             done | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
           fi
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -879,11 +879,13 @@ jobs:
             const js = fs.readFileSync("practicador.js", "utf8");
             const jsCatalogo = fs.readFileSync("catalogo.js", "utf8");
             const jsVisitas = fs.readFileSync("visitas.js", "utf8");
+            const jsBuscador = fs.readFileSync("buscador_quartz.js", "utf8");
             const etiqueta =
               "<script data-persist defer src=\"https://cdn.jsdelivr.net/npm/hanzi-writer@3.7/dist/hanzi-writer.min.js\"></script>" +
               "<script data-persist>" + js + "</script>" +
               "<script data-persist>" + jsCatalogo + "</script>" +
-              "<script data-persist>" + jsVisitas + "</script>";
+              "<script data-persist>" + jsVisitas + "</script>" +
+              "<script data-persist>" + jsBuscador + "</script>";
             const firma = " · Adapted and expanded by Arantxa De Haro";
             let n = 0;
             (function recorrer(dir) {
