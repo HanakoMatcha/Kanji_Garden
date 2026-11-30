@@ -78,6 +78,11 @@
   .acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
   .estado { font-size: .85rem; color: var(--gray); }
   .estado.mal { color: var(--error); }
+  .duplicado { margin: -4px 0 10px; font-size: .85rem; color: var(--error); display: flex; flex-direction: column; gap: 4px; }
+  .duplicado:empty { display: none; }
+  .duplicado .dup { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .duplicado .dup span { color: var(--darkgray); }
+  .duplicado .btn { font-size: .8rem; padding: 2px 10px; }
   .aviso { border: 1px solid var(--lightgray); border-radius: 12px; padding: 20px; margin: 2rem 0; }
 </style>
 </head>
@@ -241,6 +246,30 @@
     var def = TABLAS[estado.tabla];
     var esVocab = estado.tabla === "vocabulario";
     var campos = {};
+    var avisoDup = el("div", { class: "duplicado", "aria-live": "polite" });
+    var duplicados = [];
+
+    // Busca filas con el mismo valor principal (sin contar la que se está editando).
+    function comprobarDuplicados() {
+      var valor = campos[def.principal].value.trim();
+      if (!valor) { duplicados = []; avisoDup.innerHTML = ""; return Promise.resolve([]); }
+      var q = sb.from(estado.tabla).select("*").eq(def.principal, valor).limit(5);
+      if (fila) q = q.neq("id", fila.id);
+      return q.then(function (r) {
+        if (valor !== campos[def.principal].value.trim()) return duplicados; // ya cambió
+        duplicados = r.data || [];
+        avisoDup.innerHTML = "";
+        if (!duplicados.length) return duplicados;
+        avisoDup.appendChild(el("strong", { texto: "⚠ Ya existe" + (duplicados.length > 1 ? "n " + duplicados.length + " entradas" : "") + " con «" + valor + "»:" }));
+        duplicados.forEach(function (d) {
+          avisoDup.appendChild(el("div", { class: "dup" }, [
+            el("span", { texto: def.resumen.map(function (c) { return d[c]; }).filter(Boolean).join(" · ") || "(sin más datos)" }),
+            el("button", { type: "button", class: "btn", texto: "Abrir", onclick: function () { abrir(d); pintarLista(); } })
+          ]));
+        });
+        return duplicados;
+      });
+    }
     ficha.innerHTML = "";
     ficha.appendChild(el("h2", { texto: fila ? "Editar: " + (fila[def.principal] || "") : "Nueva entrada · " + def.nombre }));
 
@@ -251,7 +280,14 @@
       campos[c] = control;
       var auto = esVocab && (c === "かな" || c === "Pinyin" || c === "Simplified Chinese" || TRADUCCIONES[c]);
       ficha.appendChild(el("div", { class: "campo" + (auto ? " auto" : "") }, [el("label", { texto: c }), control]));
+      if (c === def.principal) ficha.appendChild(avisoDup);
     });
+    var temporizadorDup;
+    campos[def.principal].addEventListener("input", function () {
+      clearTimeout(temporizadorDup);
+      temporizadorDup = setTimeout(comprobarDuplicados, 400);
+    });
+    if (!fila) comprobarDuplicados();
 
     var estadoTxt = el("span", { class: "estado" });
     function decir(t, mal) { estadoTxt.textContent = t; estadoTxt.className = "estado" + (mal ? " mal" : ""); }
@@ -274,11 +310,17 @@
         var datos = {};
         def.columnas.forEach(function (c) { var v = campos[c].value.trim(); datos[c] = v === "" ? null : v; });
         if (!datos[def.principal]) return decir("Falta «" + def.principal + "».", true);
-        decir("Guardando…");
-        var p = fila
-          ? sb.from(estado.tabla).update(datos).eq("id", fila.id).select().single()
-          : sb.from(estado.tabla).insert(datos).select().single();
-        p.then(function (r) {
+        decir("Comprobando duplicados…");
+        comprobarDuplicados().then(function (dups) {
+          if (dups.length && !confirm("Ya existe «" + datos[def.principal] + "» en " + def.nombre.toLowerCase() + ". ¿Guardar de todos modos?")) {
+            return decir("No se guardó: ya existe.", true);
+          }
+          decir("Guardando…");
+          return (fila
+            ? sb.from(estado.tabla).update(datos).eq("id", fila.id).select().single()
+            : sb.from(estado.tabla).insert(datos).select().single()).then(guardado);
+        });
+        function guardado(r) {
           if (r.error) return decir("No se pudo guardar: " + r.error.message, true);
           var i = estado.filas.findIndex(function (f) { return f.id === r.data.id; });
           if (i === -1) estado.filas.unshift(r.data); else estado.filas[i] = r.data;
@@ -286,7 +328,7 @@
           estado.actual = r.data;
           pintarLista();
           decir("Guardado. Se verá en el jardín en la próxima publicación.");
-        });
+        }
       }
     }));
     if (fila) {
