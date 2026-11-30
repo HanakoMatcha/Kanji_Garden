@@ -43,6 +43,11 @@ jobs:
               curl -fsSL --retry 3 "$u" | sha256sum
             done | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
           fi
+          # Tablas maestras en Supabase: filas y última edición de cada una.
+          sb=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
+            -H "apikey: sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9" -H "Content-Type: application/json" -d '{}' \
+            | sha256sum | cut -d' ' -f1) || sb="sin-supabase"
+          huella="${huella}-${sb}"
           codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
@@ -126,7 +131,7 @@ jobs:
           rm -rf public/*
           rm -rf .quartz-cache
 
-      - name: Descargar de Sheets y generar Markdown
+      - name: Descargar de Supabase (o Sheets) y generar Markdown
         run: node build_test.js
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

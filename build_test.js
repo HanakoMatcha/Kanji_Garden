@@ -9,6 +9,49 @@ const ASSETS_REPO = "HanakoMatcha/kanjium-assets";
 const ASSETS_CDN = `https://cdn.jsdelivr.net/gh/${ASSETS_REPO}@main`;
 const SIN_JLPT = "Sin nivel JLPT";
 
+// Tablas maestras en Supabase (esquema en supabase/maestra.sql). La clave publicable
+// solo permite leer: escribir lo deciden las políticas RLS (solo admins).
+const SUPABASE_URL = process.env.SUPABASE_URL || "https://hkobulaglbllhosujlqz.supabase.co";
+const SUPABASE_KEY = process.env.SUPABASE_KEY || "sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9";
+
+async function leerSupabase(tabla) {
+  const filas = [];
+  const paso = 1000; // máximo de filas por petición en Supabase
+  for (let desde = 0; ; desde += paso) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?select=*&order=id`, {
+      headers: { apikey: SUPABASE_KEY, Range: `${desde}-${desde + paso - 1}`, "Range-Unit": "items" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+    const lote = await res.json();
+    for (const fila of lote) {
+      delete fila.id;
+      delete fila.actualizada;
+      filas.push(fila);
+    }
+    if (lote.length < paso) break;
+  }
+  return filas;
+}
+
+// Lee la tabla de Supabase; si no existe o está vacía (migración a medias), usa la hoja.
+async function leerTabla(tabla, urlCsv, opcionesCsv = {}) {
+  try {
+    const filas = await leerSupabase(tabla);
+    if (filas.length) {
+      console.log(`  ${tabla}: ${filas.length} filas desde Supabase`);
+      return filas;
+    }
+    console.log(`  ${tabla}: tabla vacía en Supabase, se usa Google Sheets`);
+  } catch (e) {
+    console.log(`  ${tabla}: no se pudo leer de Supabase (${e.message}), se usa Google Sheets`);
+  }
+  const res = await fetch(urlCsv);
+  if (!res.ok) throw new Error(`Google Sheets ${tabla}: HTTP ${res.status}`);
+  const filas = parse(await res.text(), { columns: true, skip_empty_lines: true, bom: true, trim: true, ...opcionesCsv });
+  console.log(`  ${tabla}: ${filas.length} filas desde Google Sheets`);
+  return filas;
+}
+
 const ETIQUETAS_IMG = {
   origin: "Origen",
   tensho: "Tenshō (sello pequeño)",
@@ -717,14 +760,7 @@ async function main() {
 
   // 1. Kanjis
   console.log("Descargando y procesando kanjis...");
-  const resKanji = await fetch(URL_KANJI);
-  const textKanji = await resKanji.text();
-  const kanjiRecords = parse(textKanji, {
-    columns: true,
-    skip_empty_lines: true,
-    bom: true,
-    trim: true,
-  });
+  const kanjiRecords = await leerTabla("kanji", URL_KANJI);
 
   const mapaSignificados = new Map();
   kanjiRecords.forEach((row) => {
@@ -921,14 +957,7 @@ ${seccionImagenes(comp)}`;
 
   // 3. Vocabulario
   console.log("Descargando y procesando vocabulario...");
-  const resVocab = await fetch(URL_VOCAB);
-  const textVocab = await resVocab.text();
-  const vocabRecords = parse(textVocab, {
-    columns: true,
-    skip_empty_lines: true,
-    bom: true,
-    trim: true,
-  });
+  const vocabRecords = await leerTabla("vocabulario", URL_VOCAB);
 
   const listaVocabCatalogo = [];
   // Texto de búsqueda por página de vocabulario: el workflow lo pone como "content"
@@ -1043,15 +1072,7 @@ ${bloqueTraducciones}
   };
   const tiposGramaticaVistos = new Map();
   try {
-    const resGram = await fetch(URL_GRAMATICA);
-    if (!resGram.ok) throw new Error(`HTTP ${resGram.status}`);
-    const gramRecords = parse(await resGram.text(), {
-      columns: true,
-      skip_empty_lines: true,
-      bom: true,
-      trim: true,
-      relax_column_count: true,
-    });
+    const gramRecords = await leerTabla("gramatica", URL_GRAMATICA, { relax_column_count: true });
 
     const kanjisExistentes = new Set(listaKanjisCatalogo.map((it) => it.kanji));
     const vocabExistente = new Set(listaVocabCatalogo.map((it) => it.palabra));
