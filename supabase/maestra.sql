@@ -75,6 +75,9 @@ create policy "admin borra kanji" on public.kanji
 
 revoke all on public.kanji from anon;
 grant select, insert, update, delete on public.kanji to authenticated;
+-- La clave secreta (build de GitHub) entra como service_role: se salta RLS,
+-- pero necesita el permiso de la tabla.
+grant select on public.kanji to service_role;
 
 -- ---------------------------------------------------------------
 -- gramatica
@@ -115,6 +118,9 @@ create policy "admin borra gramatica" on public.gramatica
 
 revoke all on public.gramatica from anon;
 grant select, insert, update, delete on public.gramatica to authenticated;
+-- La clave secreta (build de GitHub) entra como service_role: se salta RLS,
+-- pero necesita el permiso de la tabla.
+grant select on public.gramatica to service_role;
 
 -- ---------------------------------------------------------------
 -- vocabulario
@@ -158,6 +164,9 @@ create policy "admin borra vocabulario" on public.vocabulario
 
 revoke all on public.vocabulario from anon;
 grant select, insert, update, delete on public.vocabulario to authenticated;
+-- La clave secreta (build de GitHub) entra como service_role: se salta RLS,
+-- pero necesita el permiso de la tabla.
+grant select on public.vocabulario to service_role;
 
 -- ---------------------------------------------------------------
 -- Huella de los datos: el workflow la consulta para saber si algo cambió
