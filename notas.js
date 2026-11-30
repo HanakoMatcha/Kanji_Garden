@@ -8,7 +8,7 @@
   // Datos públicos del proyecto (Supabase → Project Settings → API).
   // La clave "anon" está pensada para ir en el navegador: lo que protege
   // las notas son las políticas RLS del esquema, no ocultar esta clave.
-  var SUPABASE_URL = "";
+  var SUPABASE_URL = "https://hkobulaglbllhosujlqz.supabase.co";
   var SUPABASE_ANON_KEY = "";
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
 
