@@ -43,7 +43,7 @@ jobs:
               curl -fsSL --retry 3 "$u" | sha256sum
             done | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
           fi
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'analizador.html', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'analizador.html', 'buscador.html', 'buscador_datos.js', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -838,6 +838,38 @@ jobs:
           cp node_modules/kuromoji/build/kuromoji.js public/static/kuromoji/
           cp -r node_modules/kuromoji/dict public/static/kuromoji/dict
           du -sh public/static/kuromoji public/static/analizador.json 2>/dev/null || true
+
+      - name: Publicar el buscador de kanji (dibujo y radicales)
+        run: |
+          # Página independiente de Quartz: /buscar/. El dibujo usa Google Input Tools desde el
+          # navegador; los radicales, RADKFILE + KANJIDIC2 del EDRDG convertidos a JSON aquí.
+          mkdir -p public/buscar public/static
+          cp buscador.html public/buscar/index.html
+          tmp=$(mktemp -d)
+          descargar() {
+            local destino="$1"; shift
+            for url in "$@"; do
+              if curl -fsSL --retry 3 --max-time 120 -o "$destino" "$url"; then return 0; fi
+            done
+            return 1
+          }
+          if descargar "$tmp/kradzip.zip" https://ftp.edrdg.org/pub/Nihongo/kradzip.zip http://ftp.edrdg.org/pub/Nihongo/kradzip.zip \
+             && unzip -q -o "$tmp/kradzip.zip" -d "$tmp/krad"; then
+            radks=$(find "$tmp/krad" -type f -iname 'radkfile*' | sort)
+            kd=""
+            if descargar "$tmp/kanjidic2.xml.gz" https://www.edrdg.org/kanjidic/kanjidic2.xml.gz http://ftp.edrdg.org/pub/Nihongo/kanjidic2.xml.gz \
+               && gunzip -f "$tmp/kanjidic2.xml.gz"; then
+              kd="--kanjidic $tmp/kanjidic2.xml"
+            else
+              echo "::warning::No se pudo descargar KANJIDIC2: los resultados por radical no irán ordenados por trazos"
+            fi
+            node buscador_datos.js public/static/buscador.json $kd $radks \
+              || echo "::warning::No se pudo generar buscador.json: la pestaña de radicales no funcionará"
+          else
+            echo "::warning::No se pudo descargar RADKFILE del EDRDG: la pestaña de radicales no funcionará"
+          fi
+          rm -rf "$tmp"
+          du -sh public/static/buscador.json 2>/dev/null || true
 
       - name: Inyectar practicador, filtros de catálogo y contador de visitas en el head de todas las páginas
         run: |

@@ -1278,6 +1278,11 @@ Base de datos viva e interconectada a partir de Google Sheets.
     <div style="font-weight: bold; font-size: 1.15rem; color: var(--dark);">Vocabulario</div>
     <div style="font-size: 0.85rem; color: var(--gray);">${listaVocabCatalogo.length} términos y lecturas</div>
   </a>
+  <a href="./buscar/" class="card-dashboard" data-router-ignore style="padding: 20px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--lightgray); display: block; text-decoration: none;">
+    <div style="font-size: 2.2rem; margin-bottom: 6px; color: var(--tertiary);">検</div>
+    <div style="font-weight: bold; font-size: 1.15rem; color: var(--dark);">Buscar kanji</div>
+    <div style="font-size: 0.85rem; color: var(--gray);">Dibújalo a mano o elige sus radicales</div>
+  </a>
   <a href="./componentes/" class="card-dashboard" style="padding: 20px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--lightgray); display: block; text-decoration: none;">
     <div style="font-size: 2.2rem; margin-bottom: 6px; color: var(--secondary);">部</div>
     <div style="font-weight: bold; font-size: 1.15rem; color: var(--dark);">Radicales</div>

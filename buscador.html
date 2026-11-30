@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscar kanji · Kanji Garden</title>
+<meta name="description" content="Busca un kanji dibujándolo a mano o eligiendo sus radicales.">
+<script>
+  // Mismo tema que el jardín: Quartz guarda la elección en localStorage("theme").
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("theme"); } catch (e) {}
+    if (t !== "dark" && t !== "light") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<style>
+  /* Paleta del jardín (deploy.yml), igual que analizador.html. */
+  :root, :root[data-theme="light"] {
+    --light: #f4ecd8; --lightgray: #e4d8bd; --gray: #8f7f62; --darkgray: #5c4636; --dark: #3e2a1e;
+    --secondary: #557a44; --tertiary: #c2477a; --panel: rgba(255, 255, 255, 0.45);
+    --lienzo: #fffaf0; --tinta: #3e2a1e; --guia: rgba(62, 42, 30, 0.12);
+    --sombra: 0 1px 3px rgba(62, 42, 30, 0.12);
+  }
+  :root[data-theme="dark"] {
+    --light: #1b1028; --lightgray: #2e1c42; --gray: #9d8bb8; --darkgray: #d8cfe8; --dark: #f5f0fb;
+    --secondary: #5dff9a; --tertiary: #ff4fd8; --panel: rgba(255, 255, 255, 0.03);
+    --lienzo: #24163a; --tinta: #f5f0fb; --guia: rgba(255, 255, 255, 0.1);
+    --sombra: 0 0 0 transparent;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--light); color: var(--dark);
+    font-family: "Source Sans Pro", system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "IPAPGothic", sans-serif;
+    line-height: 1.5;
+  }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; }
+  .jp { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "IPAPGothic", "IPAGothic", sans-serif; }
+  .envoltorio { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+
+  header.cabecera { border-bottom: 1px solid var(--lightgray); }
+  header.cabecera .envoltorio { display: flex; align-items: center; gap: 12px; height: 56px; }
+  .volver { text-decoration: none; color: var(--gray); font-size: 0.9rem; white-space: nowrap; }
+  .volver:hover { color: var(--secondary); }
+  .marca { font-weight: 700; font-size: 1.05rem; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .marca span { color: var(--secondary); }
+  .btn-tema {
+    border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray);
+    border-radius: 8px; width: 36px; height: 32px; cursor: pointer; font-size: 1rem;
+  }
+
+  h1 { font-size: 1.9rem; margin: 1.6rem 0 0.2rem; }
+  h2 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--gray); margin: 1.6rem 0 0.8rem; }
+  .lema { color: var(--darkgray); margin: 0 0 1.2rem; }
+  .estado { min-height: 1.4rem; font-size: 0.85rem; color: var(--gray); }
+  .estado.error { color: var(--tertiary); }
+
+  /* Caja de búsqueda: lo que se dibuja o se elige por radicales se va escribiendo aquí. */
+  form.barra { display: flex; gap: 8px; margin: 1rem 0 0.4rem; }
+  form.barra input {
+    flex: 1; min-width: 0; font-size: 1.4rem; padding: 10px 14px; border-radius: 12px;
+    border: 1px solid var(--lightgray); background: var(--panel); color: var(--dark); outline: none;
+  }
+  form.barra input:focus { border-color: var(--secondary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 25%, transparent); }
+  form.barra button {
+    padding: 0 16px; border-radius: 12px; border: 1px solid var(--secondary);
+    background: var(--secondary); color: var(--light); font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  form.barra button.sec { background: transparent; color: var(--darkgray); border-color: var(--lightgray); }
+
+  .seleccion { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 10px; }
+  .ficha {
+    display: flex; gap: 12px; align-items: center; text-decoration: none;
+    border: 1px solid var(--lightgray); border-left: 4px solid var(--secondary); border-radius: 10px;
+    padding: 8px 12px; background: var(--panel); box-shadow: var(--sombra);
+  }
+  .ficha.fuera { border-left-color: var(--gray); }
+  .ficha:hover { border-color: var(--secondary); }
+  .ficha .glifo { font-size: 2rem; line-height: 1; }
+  .ficha .info { display: flex; flex-direction: column; min-width: 0; font-size: 0.85rem; }
+  .ficha .info b { font-size: 0.95rem; color: var(--dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ficha .info span { color: var(--gray); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Pestañas */
+  .pestanas { display: flex; gap: 6px; border-bottom: 1px solid var(--lightgray); margin-top: 1.6rem; }
+  .pestanas button {
+    border: 1px solid transparent; border-bottom: none; background: transparent; cursor: pointer;
+    padding: 8px 16px; border-radius: 10px 10px 0 0; color: var(--gray); font-weight: 700; margin-bottom: -1px;
+  }
+  .pestanas button[aria-selected="true"] { color: var(--secondary); border-color: var(--lightgray); background: var(--light); }
+  .panel { padding-top: 16px; }
+
+  /* Dibujo */
+  .dibujo { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .zona-lienzo { display: flex; flex-direction: column; gap: 8px; width: min(100%, 340px); }
+  #lienzo {
+    width: 100%; aspect-ratio: 1; border: 1px solid var(--lightgray); border-radius: 12px;
+    background: var(--lienzo); touch-action: none; cursor: crosshair; display: block;
+  }
+  .botones { display: flex; gap: 8px; }
+  .botones button {
+    flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--lightgray);
+    background: var(--panel); cursor: pointer;
+  }
+  .botones button:hover { border-color: var(--secondary); color: var(--secondary); }
+  .candidatos { flex: 1; min-width: 220px; }
+  .rejilla { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cand {
+    min-width: 2.6em; height: 2.6em; padding: 0 6px; font-size: 1.5rem; line-height: 1;
+    border-radius: 10px; border: 1px solid var(--lightgray); background: var(--panel); cursor: pointer;
+  }
+  .cand:hover { border-color: var(--secondary); color: var(--secondary); }
+  .cand.jardin { border-color: var(--secondary); box-shadow: inset 0 -3px 0 var(--secondary); }
+  .nota { font-size: 0.8rem; color: var(--gray); margin-top: 8px; }
+  .nota i { display: inline-block; width: 14px; height: 3px; background: var(--secondary); vertical-align: middle; margin-right: 4px; }
+
+  /* Radicales */
+  .barra-rad { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 10px; font-size: 0.9rem; color: var(--darkgray); }
+  .barra-rad button {
+    padding: 4px 12px; border-radius: 8px; border: 1px solid var(--lightgray); background: var(--panel); cursor: pointer;
+  }
+  .barra-rad label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .tabla-rad { display: flex; flex-wrap: wrap; gap: 3px; }
+  .tabla-rad .num, .resultados .num {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 1.9em; height: 1.9em;
+    border-radius: 6px; background: var(--secondary); color: var(--light); font-size: 0.8rem; font-weight: 700;
+  }
+  .rad {
+    min-width: 1.9em; height: 1.9em; padding: 0 2px; font-size: 1.15rem; line-height: 1;
+    border-radius: 6px; border: 1px solid var(--lightgray); background: var(--panel); cursor: pointer;
+  }
+  .rad:hover { border-color: var(--secondary); }
+  .rad.sel { background: var(--tertiary); border-color: var(--tertiary); color: var(--light); }
+  .rad:disabled { opacity: 0.22; cursor: default; }
+  .resultados { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 14px; max-height: 50vh; overflow-y: auto; padding: 2px; }
+  .resultados .cand { min-width: 1.9em; height: 1.9em; font-size: 1.2rem; padding: 0 2px; border-radius: 6px; }
+  .resultados .num { background: var(--gray); }
+
+  .aviso { font-size: 0.8rem; color: var(--gray); margin: 2.5rem 0 3rem; border-top: 1px solid var(--lightgray); padding-top: 12px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) {
+    h1 { font-size: 1.5rem; }
+    form.barra button { padding: 0 10px; }
+    .zona-lienzo { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<header class="cabecera">
+  <div class="envoltorio">
+    <a class="volver" id="volver" href="../">← Jardín</a>
+    <div class="marca">Kanji Garden · <span>Buscar kanji</span></div>
+    <button class="btn-tema" id="btn-tema" type="button" title="Cambiar tema" aria-label="Cambiar tema">◐</button>
+  </div>
+</header>
+
+<main class="envoltorio">
+  <h1 class="jp">漢字検索 <span style="font-weight:400;color:var(--gray);font-size:0.6em">Buscar kanji</span></h1>
+  <p class="lema">Dibuja el kanji o elige sus radicales. Cada kanji que pulses se añade a la caja de búsqueda; desde ahí vas a su ficha o analizas la frase entera.</p>
+
+  <form class="barra" id="form" autocomplete="off">
+    <input id="consulta" class="jp" name="t" type="text" lang="ja" maxlength="300" placeholder="漢字…" aria-label="Kanji buscados">
+    <button class="sec" id="btn-borrar-texto" type="button" title="Borrar el último carácter">⌫</button>
+    <button id="btn-analizar" type="submit">Analizar</button>
+  </form>
+  <div class="seleccion" id="seleccion"></div>
+
+  <div class="pestanas" role="tablist">
+    <button type="button" role="tab" id="tab-dibujo" aria-controls="panel-dibujo" aria-selected="true">✍ Dibujar</button>
+    <button type="button" role="tab" id="tab-radicales" aria-controls="panel-radicales" aria-selected="false">部 Radicales</button>
+  </div>
+
+  <section class="panel" id="panel-dibujo" role="tabpanel" aria-labelledby="tab-dibujo">
+    <div class="dibujo">
+      <div class="zona-lienzo">
+        <canvas id="lienzo" aria-label="Lienzo para dibujar un kanji"></canvas>
+        <div class="botones">
+          <button type="button" id="btn-deshacer">↶ Deshacer trazo</button>
+          <button type="button" id="btn-limpiar">✕ Limpiar</button>
+        </div>
+      </div>
+      <div class="candidatos">
+        <div class="rejilla jp" id="candidatos"></div>
+        <div class="estado" id="estado-dibujo" role="status">Dibuja un kanji en el recuadro. Intenta respetar el orden y el número de trazos.</div>
+        <div class="nota"><i></i>Subrayado: tiene ficha en el jardín.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-radicales" role="tabpanel" aria-labelledby="tab-radicales" hidden>
+    <div class="barra-rad">
+      <button type="button" id="btn-reiniciar">Reiniciar</button>
+      <label><input type="checkbox" id="solo-jardin"> Solo kanji del jardín</label>
+      <span id="cuenta"></span>
+    </div>
+    <div class="tabla-rad jp" id="tabla-rad"></div>
+    <div class="resultados jp" id="resultados"></div>
+    <div class="estado" id="estado-rad" role="status"></div>
+  </section>
+
+  <p class="aviso">El reconocimiento de escritura lo hace <a href="https://www.google.com/inputtools/" target="_blank" rel="noopener">Google Input Tools</a>: los trazos que dibujas se envían a Google para reconocerlos. La búsqueda por radicales usa <a href="https://www.edrdg.org/krad/kradinf.html" target="_blank" rel="noopener">RADKFILE</a> y <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC2</a> del Electronic Dictionary Research and Development Group (licencia CC BY-SA 4.0), los mismos datos que jisho.org.</p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var BASE = location.pathname.indexOf("/Kanji_Garden") === 0 ? "/Kanji_Garden" : "";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  // Igual que nombreSeguro() en build_test.js.
+  function nombreSeguro(s) { return String(s).normalize("NFC").replace(/[\/\\?%*:|"<>#&\s]/g, "_"); }
+  var ES_KANJI = /\p{Script=Han}/u;
+
+  $("btn-tema").addEventListener("click", function () {
+    var t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem("theme", t); } catch (e) {}
+    dibujarTodo();
+  });
+  $("volver").href = BASE + "/";
+
+  // ------------------------------------------------------------------ datos del jardín
+  // analizador.json: k: kanji -> [significado, on, kun, componentes, jlpt]
+  var jardin = {};
+  var jardinListo = fetch(BASE + "/static/analizador.json")
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) { jardin = (d && d.k) || {}; })
+    .catch(function () { jardin = {}; });
+
+  // ------------------------------------------------------------------ caja de búsqueda
+  var consulta = $("consulta");
+  function anadir(c) {
+    consulta.value += c;
+    pintarSeleccion();
+    actualizarUrl();
+  }
+  function actualizarUrl() {
+    try {
+      var u = new URL(location.href);
+      if (consulta.value) u.searchParams.set("t", consulta.value); else u.searchParams.delete("t");
+      history.replaceState(null, "", u);
+    } catch (e) {}
+  }
+  function pintarSeleccion() {
+    var vistos = {};
+    var html = Array.from(consulta.value).filter(function (c) {
+      if (!ES_KANJI.test(c) || vistos[c]) return false;
+      vistos[c] = true; return true;
+    }).map(function (c) {
+      var d = jardin[c];
+      if (d) {
+        var lect = [d[1], d[2]].filter(Boolean).join(" · ");
+        return '<a class="ficha" href="' + BASE + "/kanji/" + encodeURIComponent(nombreSeguro(c)) + '">' +
+          '<span class="glifo jp">' + esc(c) + '</span><span class="info"><b>' + esc(d[0] || "Ver ficha") + "</b>" +
+          '<span class="jp">' + esc(lect || (d[4] ? "JLPT " + d[4] : "")) + "</span></span></a>";
+      }
+      return '<a class="ficha fuera" href="https://jisho.org/search/' + encodeURIComponent(c + " #kanji") + '" target="_blank" rel="noopener">' +
+        '<span class="glifo jp">' + esc(c) + '</span><span class="info"><b>Aún no está en el jardín</b><span>Ver en jisho.org ↗</span></span></a>';
+    }).join("");
+    $("seleccion").innerHTML = html;
+  }
+  consulta.addEventListener("input", function () { pintarSeleccion(); actualizarUrl(); });
+  $("btn-borrar-texto").addEventListener("click", function () {
+    consulta.value = Array.from(consulta.value).slice(0, -1).join("");
+    pintarSeleccion(); actualizarUrl();
+  });
+  $("form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var t = consulta.value.trim();
+    if (!t) return;
+    var unicos = Array.from(t);
+    // Un único kanji con ficha: directo a la ficha. Si no, al analizador de frases.
+    if (unicos.length === 1 && jardin[t]) location.href = BASE + "/kanji/" + encodeURIComponent(nombreSeguro(t));
+    else location.href = BASE + "/analizador/?t=" + encodeURIComponent(t);
+  });
+
+  // ------------------------------------------------------------------ pestañas
+  var TABS = { dibujo: $("tab-dibujo"), radicales: $("tab-radicales") };
+  function abrirPestana(nombre) {
+    Object.keys(TABS).forEach(function (k) {
+      TABS[k].setAttribute("aria-selected", String(k === nombre));
+      $("panel-" + k).hidden = k !== nombre;
+    });
+    try { localStorage.setItem("kg-buscador-pestana", nombre); } catch (e) {}
+    if (nombre === "dibujo") ajustarLienzo();
+    if (nombre === "radicales") cargarRadicales();
+  }
+  Object.keys(TABS).forEach(function (k) { TABS[k].addEventListener("click", function () { abrirPestana(k); }); });
+
+  // ------------------------------------------------------------------ dibujo a mano
+  var lienzo = $("lienzo"), ctx = lienzo.getContext("2d");
+  var trazos = [];     // cada trazo: [[x...], [y...], [t...]] (formato de Google Input Tools)
+  var actual = null, t0 = 0, pidiendo = 0;
+
+  function color(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function ajustarLienzo() {
+    var w = lienzo.clientWidth; if (!w) return;
+    var dpr = window.devicePixelRatio || 1;
+    lienzo.width = Math.round(w * dpr); lienzo.height = Math.round(w * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    dibujarTodo();
+  }
+  function dibujarTodo() {
+    var w = lienzo.clientWidth; if (!w) return;
+    ctx.clearRect(0, 0, w, w);
+    // Guías en cruz, como el papel de caligrafía.
+    ctx.save(); ctx.strokeStyle = color("--guia"); ctx.lineWidth = 1; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, w); ctx.moveTo(0, w / 2); ctx.lineTo(w, w / 2); ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = color("--tinta"); ctx.lineWidth = Math.max(4, w / 45); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    trazos.concat(actual ? [actual] : []).forEach(function (s) {
+      ctx.beginPath();
+      for (var i = 0; i < s[0].length; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, s[0][i], s[1][i]);
+      if (s[0].length === 1) ctx.lineTo(s[0][0] + 0.1, s[1][0]);
+      ctx.stroke();
+    });
+  }
+  function punto(ev) {
+    var r = lienzo.getBoundingClientRect();
+    return [ev.clientX - r.left, ev.clientY - r.top];
+  }
+  lienzo.addEventListener("pointerdown", function (ev) {
+    ev.preventDefault();
+    lienzo.setPointerCapture(ev.pointerId);
+    if (!trazos.length) t0 = Date.now();
+    var p = punto(ev);
+    actual = [[p[0]], [p[1]], [Date.now() - t0]];
+    dibujarTodo();
+  });
+  lienzo.addEventListener("pointermove", function (ev) {
+    if (!actual) return;
+    var p = punto(ev);
+    actual[0].push(p[0]); actual[1].push(p[1]); actual[2].push(Date.now() - t0);
+    dibujarTodo();
+  });
+  function terminarTrazo() {
+    if (!actual) return;
+    trazos.push(actual); actual = null;
+    dibujarTodo(); reconocer();
+  }
+  lienzo.addEventListener("pointerup", terminarTrazo);
+  lienzo.addEventListener("pointercancel", terminarTrazo);
+
+  $("btn-deshacer").addEventListener("click", function () { trazos.pop(); dibujarTodo(); reconocer(); });
+  $("btn-limpiar").addEventListener("click", limpiarLienzo);
+  function limpiarLienzo() {
+    pidiendo++; // descarta respuestas de Google que lleguen tarde
+    trazos = []; actual = null; dibujarTodo();
+    $("candidatos").innerHTML = "";
+    estadoDibujo("Dibuja un kanji en el recuadro. Intenta respetar el orden y el número de trazos.");
+  }
+  function estadoDibujo(msg, error) { var e = $("estado-dibujo"); e.textContent = msg; e.classList.toggle("error", !!error); }
+
+  var URL_GOOGLE = "https://inputtools.google.com/request?ime=handwriting&app=jsapi&cs=1&oe=UTF-8";
+  function reconocer() {
+    if (!trazos.length) { limpiarLienzo(); return; }
+    var id = ++pidiendo, w = lienzo.clientWidth;
+    estadoDibujo("Reconociendo…");
+    fetch(URL_GOOGLE, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        options: "enable_pre_space",
+        requests: [{
+          writing_guide: { writing_area_width: w, writing_area_height: w },
+          ink: trazos, language: "ja", max_num_results: 20, max_completions: 0,
+        }],
+      }),
+    })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        if (id !== pidiendo) return;
+        if (!d || d[0] !== "SUCCESS") throw new Error("respuesta inesperada");
+        var cands = ((d[1] && d[1][0] && d[1][0][1]) || []);
+        // Primero los caracteres sueltos (lo que se busca al dibujar un kanji), luego el resto.
+        cands = cands.filter(function (c) { return Array.from(c).length === 1; })
+          .concat(cands.filter(function (c) { return Array.from(c).length > 1; }));
+        jardinListo.then(function () {
+          if (id !== pidiendo) return;
+          $("candidatos").innerHTML = cands.map(function (c) {
+            return '<button type="button" class="cand' + (jardin[c] ? " jardin" : "") + '" data-c="' + esc(c) + '">' + esc(c) + "</button>";
+          }).join("");
+          estadoDibujo(cands.length ? "Pulsa el kanji correcto para añadirlo a la búsqueda." : "No se reconoce nada todavía: sigue dibujando.");
+        });
+      })
+      .catch(function (err) {
+        if (id !== pidiendo) return;
+        estadoDibujo("No se pudo contactar con el reconocedor de Google (" + err.message + "). Comprueba la conexión o usa la pestaña de radicales.", true);
+      });
+  }
+  $("candidatos").addEventListener("click", function (ev) {
+    var b = ev.target.closest(".cand"); if (!b) return;
+    anadir(b.dataset.c);
+    limpiarLienzo();
+  });
+  window.addEventListener("resize", function () { if (!$("panel-dibujo").hidden) ajustarLienzo(); });
+
+  // ------------------------------------------------------------------ radicales (estilo jisho)
+  var rad = null;           // { lista: [{ clave, trazos, glifo, kanjis: Set }], trazosKanji: Map, radsDeKanji: Map }
+  var seleccion = new Set(); // índices de radicales elegidos
+  var cargando = null;
+
+  function cargarRadicales() {
+    if (cargando) return cargando;
+    $("estado-rad").textContent = "Cargando radicales…";
+    cargando = Promise.all([fetch(BASE + "/static/buscador.json").then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }), jardinListo])
+      .then(function (res) {
+        var d = res[0];
+        var trazosKanji = new Map();
+        Object.keys(d.t || {}).forEach(function (n) { Array.from(d.t[n]).forEach(function (k) { trazosKanji.set(k, +n); }); });
+        var radsDeKanji = new Map();
+        var lista = d.r.map(function (x, i) {
+          var ks = Array.from(x[3]);
+          ks.forEach(function (k) { if (!radsDeKanji.has(k)) radsDeKanji.set(k, []); radsDeKanji.get(k).push(i); });
+          return { clave: x[0], trazos: x[1], glifo: x[2], kanjis: ks };
+        });
+        rad = { lista: lista, trazosKanji: trazosKanji, radsDeKanji: radsDeKanji };
+        pintarTablaRad();
+        actualizarRad();
+        $("estado-rad").textContent = "";
+      })
+      .catch(function (err) {
+        cargando = null;
+        $("estado-rad").textContent = "No se pudieron cargar los radicales (" + err.message + ").";
+        $("estado-rad").classList.add("error");
+      });
+    return cargando;
+  }
+
+  function pintarTablaRad() {
+    var html = [], ultimo = -1;
+    rad.lista.forEach(function (r, i) {
+      if (r.trazos !== ultimo) { html.push('<span class="num">' + r.trazos + "</span>"); ultimo = r.trazos; }
+      var titulo = r.glifo !== r.clave ? r.glifo + " (como en " + r.clave + ")" : r.glifo;
+      html.push('<button type="button" class="rad" data-i="' + i + '" title="' + esc(titulo) + '">' + esc(r.glifo) + "</button>");
+    });
+    $("tabla-rad").innerHTML = html.join("");
+  }
+
+  function candidatosRad() {
+    if (!seleccion.size) return null;
+    var orden = Array.from(seleccion).sort(function (a, b) { return rad.lista[a].kanjis.length - rad.lista[b].kanjis.length; });
+    var base = rad.lista[orden[0]].kanjis;
+    var resto = orden.slice(1).map(function (i) { return new Set(rad.lista[i].kanjis); });
+    return base.filter(function (k) { return resto.every(function (s) { return s.has(k); }); });
+  }
+
+  function actualizarRad() {
+    var soloJardin = $("solo-jardin").checked;
+    var cands = candidatosRad();
+    if (cands && soloJardin) cands = cands.filter(function (k) { return jardin[k]; });
+
+    // Radicales posibles: los que aparecen en algún kanji candidato (como en jisho).
+    var posibles = null;
+    if (cands) {
+      posibles = new Set();
+      cands.forEach(function (k) { (rad.radsDeKanji.get(k) || []).forEach(function (i) { posibles.add(i); }); });
+    } else if (soloJardin) {
+      posibles = new Set();
+      Object.keys(jardin).forEach(function (k) { (rad.radsDeKanji.get(k) || []).forEach(function (i) { posibles.add(i); }); });
+    }
+    Array.prototype.forEach.call($("tabla-rad").querySelectorAll(".rad"), function (b) {
+      var i = +b.dataset.i, sel = seleccion.has(i);
+      b.classList.toggle("sel", sel);
+      b.setAttribute("aria-pressed", String(sel));
+      b.disabled = !sel && posibles !== null && !posibles.has(i);
+    });
+
+    if (!cands) {
+      $("resultados").innerHTML = "";
+      $("cuenta").textContent = "Elige uno o varios radicales.";
+      return;
+    }
+    var tk = rad.trazosKanji;
+    cands.sort(function (a, b) {
+      return ((tk.get(a) || 99) - (tk.get(b) || 99)) || ((jardin[b] ? 1 : 0) - (jardin[a] ? 1 : 0));
+    });
+    var html = [], ultimo = null;
+    cands.forEach(function (k) {
+      var n = tk.get(k) || "?";
+      if (n !== ultimo) { html.push('<span class="num">' + n + "</span>"); ultimo = n; }
+      html.push('<button type="button" class="cand' + (jardin[k] ? " jardin" : "") + '" data-c="' + esc(k) + '">' + esc(k) + "</button>");
+    });
+    $("resultados").innerHTML = html.join("");
+    var enJardin = cands.filter(function (k) { return jardin[k]; }).length;
+    $("cuenta").textContent = cands.length + " kanji" + (soloJardin ? "" : " · " + enJardin + " en el jardín");
+  }
+
+  $("tabla-rad").addEventListener("click", function (ev) {
+    var b = ev.target.closest(".rad"); if (!b || b.disabled) return;
+    var i = +b.dataset.i;
+    if (seleccion.has(i)) seleccion.delete(i); else seleccion.add(i);
+    actualizarRad();
+  });
+  $("resultados").addEventListener("click", function (ev) {
+    var b = ev.target.closest(".cand"); if (!b) return;
+    anadir(b.dataset.c);
+  });
+  $("btn-reiniciar").addEventListener("click", function () { seleccion.clear(); if (rad) actualizarRad(); });
+  $("solo-jardin").addEventListener("change", function () { if (rad) actualizarRad(); });
+
+  // ------------------------------------------------------------------ arranque
+  var inicial = new URLSearchParams(location.search).get("t");
+  if (inicial) consulta.value = inicial;
+  jardinListo.then(pintarSeleccion);
+  var pestana = "dibujo";
+  try { pestana = localStorage.getItem("kg-buscador-pestana") || "dibujo"; } catch (e) {}
+  abrirPestana(TABS[pestana] ? pestana : "dibujo");
+})();
+</script>
+</body>
+</html>
