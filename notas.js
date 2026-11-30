@@ -1,0 +1,314 @@
+// Notas de usuario con Supabase (cuentas, notas privadas por página y notas públicas de la autora).
+// Se inyecta en el <head> de todas las páginas desde deploy.yml, igual que visitas.js.
+// El esquema de la base de datos y los permisos están en supabase/esquema.sql.
+(function () {
+  if (window.__kanjiNotas) return;
+  window.__kanjiNotas = true;
+
+  // Datos públicos del proyecto (Supabase → Project Settings → API).
+  // La clave "anon" está pensada para ir en el navegador: lo que protege
+  // las notas son las políticas RLS del esquema, no ocultar esta clave.
+  var SUPABASE_URL = "";
+  var SUPABASE_ANON_KEY = "";
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+
+  var SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
+  var BASE = location.pathname.indexOf("/Kanji_Garden") === 0 ? "/Kanji_Garden" : "";
+  var SECCIONES = /^(kanji|vocab|componentes|gramatica)\/(?!index$|pagina-\d+$)[^/]+$/;
+
+  var sb = null;
+  var usuario = null;
+  var esAdmin = false;
+  var turno = 0; // invalida pintados viejos si se navega a mitad de una petición
+
+  // ------------------------------------------------------------- utilidades
+  function el(tag, attrs, hijos) {
+    var n = document.createElement(tag);
+    for (var k in attrs || {}) {
+      if (k === "texto") n.textContent = attrs[k];
+      else if (k.indexOf("on") === 0) n.addEventListener(k.slice(2), attrs[k]);
+      else n.setAttribute(k, attrs[k]);
+    }
+    (hijos || []).forEach(function (h) { if (h) n.appendChild(h); });
+    return n;
+  }
+
+  function slugActual() {
+    var s = (document.body && document.body.dataset.slug) || "";
+    try { s = decodeURIComponent(s); } catch (e) {}
+    return s.normalize("NFC");
+  }
+
+  function tituloActual() {
+    var h1 = document.querySelector("article h1, h1.article-title");
+    return ((h1 && h1.textContent) || document.title || "").trim().slice(0, 300);
+  }
+
+  function cargarSdk() {
+    return new Promise(function (ok, mal) {
+      if (window.supabase && window.supabase.createClient) return ok();
+      var s = document.createElement("script");
+      s.src = SDK;
+      s.onload = ok;
+      s.onerror = mal;
+      document.head.appendChild(s);
+    });
+  }
+
+  // ------------------------------------------------------------- sesión
+  function refrescarSesion(sesion) {
+    usuario = sesion ? sesion.user : null;
+    if (!usuario) { esAdmin = false; return Promise.resolve(); }
+    return sb.rpc("es_admin").then(function (r) { esAdmin = r.data === true; });
+  }
+
+  // ------------------------------------------------------------- caja lateral
+  function cajaLateral() {
+    var lateral = document.querySelector(".left.sidebar") || document.querySelector(".sidebar.left");
+    if (!lateral) return;
+    var caja = document.getElementById("kg-cuenta");
+    if (caja && !lateral.contains(caja)) { caja.remove(); caja = null; }
+    if (!caja) {
+      caja = el("div", { id: "kg-cuenta" });
+      var ancla = document.getElementById("kg-visitas") || lateral.querySelector(".search");
+      while (ancla && ancla.parentElement !== lateral) ancla = ancla.parentElement;
+      if (ancla && ancla.nextSibling) lateral.insertBefore(caja, ancla.nextSibling);
+      else lateral.appendChild(caja);
+    }
+    caja.innerHTML = "";
+    if (!usuario) {
+      caja.appendChild(el("button", { type: "button", class: "kg-btn", texto: "Entrar", onclick: abrirLogin }));
+      return;
+    }
+    caja.appendChild(el("span", { class: "kg-cuenta-quien", title: usuario.email, texto: (esAdmin ? "✿ " : "") + usuario.email }));
+    caja.appendChild(el("div", { class: "kg-cuenta-botones" }, [
+      el("button", { type: "button", class: "kg-btn", texto: "Mis notas", onclick: abrirMisNotas }),
+      el("button", { type: "button", class: "kg-btn kg-btn-sec", texto: "Salir", onclick: function () { sb.auth.signOut(); } })
+    ]));
+  }
+
+  // ------------------------------------------------------------- modales
+  function modal(titulo, cuerpo) {
+    cerrarModal();
+    var fondo = el("div", { id: "kg-modal", onclick: function (e) { if (e.target === fondo) cerrarModal(); } }, [
+      el("div", { class: "kg-modal-caja", role: "dialog", "aria-modal": "true", "aria-label": titulo }, [
+        el("div", { class: "kg-modal-cabecera" }, [
+          el("h3", { texto: titulo }),
+          el("button", { type: "button", class: "kg-modal-x", "aria-label": "Cerrar", texto: "×", onclick: cerrarModal })
+        ]),
+        cuerpo
+      ])
+    ]);
+    document.body.appendChild(fondo);
+    var primero = fondo.querySelector("input, textarea, button.kg-btn");
+    if (primero) primero.focus();
+  }
+
+  function cerrarModal() {
+    var m = document.getElementById("kg-modal");
+    if (m) m.remove();
+  }
+
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrarModal(); });
+
+  function abrirLogin() {
+    var email = el("input", { type: "email", placeholder: "email", autocomplete: "email", required: "" });
+    var clave = el("input", { type: "password", placeholder: "contraseña (mín. 6)", autocomplete: "current-password", required: "", minlength: "6" });
+    var aviso = el("p", { class: "kg-aviso" });
+
+    function enviar(registro) {
+      return function (e) {
+        e.preventDefault();
+        if (!email.value || clave.value.length < 6) { aviso.textContent = "Escribe un email y una contraseña de al menos 6 caracteres."; return; }
+        aviso.textContent = "…";
+        var datos = { email: email.value.trim(), password: clave.value };
+        var p = registro
+          ? sb.auth.signUp({ email: datos.email, password: datos.password, options: { emailRedirectTo: location.origin + BASE + "/" } })
+          : sb.auth.signInWithPassword(datos);
+        p.then(function (r) {
+          if (r.error) { aviso.textContent = r.error.message; return; }
+          if (registro && !r.data.session) { aviso.textContent = "Te he enviado un email para confirmar la cuenta. Ábrelo y luego entra aquí."; return; }
+          cerrarModal();
+        });
+      };
+    }
+
+    var form = el("form", { class: "kg-form", onsubmit: enviar(false) }, [
+      email, clave,
+      el("div", { class: "kg-cuenta-botones" }, [
+        el("button", { type: "submit", class: "kg-btn", texto: "Entrar" }),
+        el("button", { type: "button", class: "kg-btn kg-btn-sec", texto: "Crear cuenta", onclick: enviar(true) })
+      ]),
+      el("button", {
+        type: "button", class: "kg-enlace", texto: "He olvidado la contraseña",
+        onclick: function () {
+          if (!email.value) { aviso.textContent = "Escribe primero tu email."; return; }
+          sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: location.origin + BASE + "/" })
+            .then(function (r) { aviso.textContent = r.error ? r.error.message : "Revisa tu email para cambiar la contraseña."; });
+        }
+      }),
+      aviso
+    ]);
+    modal("Tu cuenta de Kanji Garden", form);
+  }
+
+  function abrirMisNotas() {
+    var lista = el("div", { class: "kg-lista", texto: "Cargando…" });
+    modal("Mis notas", lista);
+    sb.from("notas").select("slug,titulo,texto,publica,actualizada")
+      .eq("user_id", usuario.id).order("actualizada", { ascending: false }).limit(500)
+      .then(function (r) {
+        lista.textContent = "";
+        if (r.error) { lista.textContent = r.error.message; return; }
+        var notas = (r.data || []).filter(function (n) { return n.texto.trim(); });
+        if (!notas.length) { lista.textContent = "Todavía no tienes notas. Abre un kanji o una palabra y escribe en «Mis notas»."; return; }
+        notas.forEach(function (n) {
+          var ruta = BASE + "/" + n.slug.split("/").map(encodeURIComponent).join("/");
+          lista.appendChild(el("a", { class: "kg-lista-item", href: ruta, onclick: cerrarModal }, [
+            el("span", { class: "kg-lista-titulo", texto: (n.titulo || n.slug) + (n.publica ? "  · pública" : "") }),
+            el("span", { class: "kg-lista-texto", texto: n.texto.slice(0, 160) }),
+            el("span", { class: "kg-lista-fecha", texto: new Date(n.actualizada).toLocaleDateString() })
+          ]));
+        });
+      });
+  }
+
+  // ------------------------------------------------------------- panel en la página
+  function panelPagina() {
+    var mio = ++turno;
+    var viejo = document.getElementById("kg-notas");
+    if (viejo) viejo.remove();
+
+    var slug = slugActual();
+    if (!SECCIONES.test(slug)) return;
+    var articulo = document.querySelector("article");
+    if (!articulo) return;
+
+    var panel = el("section", { id: "kg-notas" });
+    articulo.appendChild(panel);
+
+    // Notas públicas de la autora (las ve todo el mundo). La propia, si eres admin, se edita abajo.
+    var publicas = sb.from("notas").select("texto,user_id").eq("slug", slug).eq("publica", true);
+    var propia = usuario
+      ? sb.from("notas").select("texto,publica").eq("slug", slug).eq("user_id", usuario.id).maybeSingle()
+      : Promise.resolve({ data: null });
+
+    Promise.all([publicas, propia]).then(function (res) {
+      if (mio !== turno) return;
+      (res[0].data || []).forEach(function (n) {
+        if (!n.texto.trim() || (usuario && n.user_id === usuario.id)) return;
+        panel.appendChild(el("div", { class: "kg-nota-autora" }, [
+          el("h3", { texto: "Nota de la autora" }),
+          el("p", { texto: n.texto })
+        ]));
+      });
+
+      if (!usuario) {
+        panel.appendChild(el("p", { class: "kg-nota-invita" }, [
+          el("button", { type: "button", class: "kg-enlace", texto: "Entra", onclick: abrirLogin }),
+          document.createTextNode(" para guardar tus propias notas en esta página.")
+        ]));
+        return;
+      }
+
+      var actual = res[1].data || { texto: "", publica: false };
+      var area = el("textarea", { rows: "4", placeholder: "Mnemotecnia, dudas, frases de ejemplo…" });
+      area.value = actual.texto;
+      var estado = el("span", { class: "kg-estado" });
+      var publica = null;
+      var guardarTimer = null;
+
+      function guardar() {
+        clearTimeout(guardarTimer);
+        estado.textContent = "Guardando…";
+        var fila = { user_id: usuario.id, slug: slug, titulo: tituloActual(), texto: area.value };
+        if (publica) fila.publica = publica.checked;
+        sb.from("notas").upsert(fila, { onConflict: "user_id,slug" }).then(function (r) {
+          estado.textContent = r.error ? "No se pudo guardar: " + r.error.message : "Guardado";
+        });
+      }
+
+      area.addEventListener("input", function () {
+        estado.textContent = "…";
+        clearTimeout(guardarTimer);
+        guardarTimer = setTimeout(guardar, 900);
+      });
+      area.addEventListener("blur", function () { if (guardarTimer) guardar(); });
+
+      var pie = [estado];
+      if (esAdmin) {
+        publica = el("input", { type: "checkbox" });
+        publica.checked = !!actual.publica;
+        publica.addEventListener("change", guardar);
+        pie.unshift(el("label", { class: "kg-publica" }, [publica, document.createTextNode(" Pública: la ven todos como «Nota de la autora»")]));
+      }
+
+      panel.appendChild(el("div", { class: "kg-nota-mia" }, [
+        el("h3", { texto: "Mis notas" }),
+        area,
+        el("div", { class: "kg-nota-pie" }, pie)
+      ]));
+    });
+  }
+
+  // ------------------------------------------------------------- estilos
+  var css = document.createElement("style");
+  css.textContent =
+    "#kg-cuenta{margin-top:.6rem;max-width:186px;font-size:.8rem;display:flex;flex-direction:column;gap:6px}" +
+    "#kg-cuenta .kg-cuenta-quien{color:var(--gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+    ".kg-cuenta-botones{display:flex;gap:6px;flex-wrap:wrap}" +
+    ".kg-btn{font:inherit;font-size:.8rem;padding:5px 12px;border-radius:8px;cursor:pointer;" +
+    "border:1px solid var(--secondary);background:transparent;color:var(--secondary);transition:box-shadow .2s}" +
+    ".kg-btn:hover{box-shadow:0 0 8px rgba(93,255,154,.3)}" +
+    ".kg-btn-sec{border-color:var(--lightgray);color:var(--gray)}" +
+    ".kg-enlace{font:inherit;background:none;border:none;padding:0;color:var(--secondary);cursor:pointer;text-decoration:underline}" +
+    "#kg-modal{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px}" +
+    ".kg-modal-caja{background:var(--light);color:var(--dark);border:1px solid var(--lightgray);border-radius:12px;" +
+    "padding:18px 20px;width:min(460px,100%);max-height:85vh;overflow:auto;box-sizing:border-box}" +
+    ".kg-modal-cabecera{display:flex;align-items:center;justify-content:space-between;gap:8px}" +
+    ".kg-modal-cabecera h3{margin:0}" +
+    ".kg-modal-x{font-size:1.5rem;line-height:1;background:none;border:none;color:var(--gray);cursor:pointer}" +
+    ".kg-form{display:flex;flex-direction:column;gap:10px;margin-top:12px}" +
+    ".kg-form input,#kg-notas textarea{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--lightgray);" +
+    "background:rgba(255,255,255,.03);color:var(--dark);box-sizing:border-box;width:100%}" +
+    ".kg-form .kg-enlace{align-self:flex-start;font-size:.8rem}" +
+    ".kg-aviso{margin:0;font-size:.85rem;color:var(--gray);min-height:1em}" +
+    ".kg-lista{display:flex;flex-direction:column;gap:8px;margin-top:12px}" +
+    ".kg-lista-item{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--lightgray);" +
+    "border-radius:8px;text-decoration:none!important}" +
+    ".kg-lista-item:hover{border-color:var(--secondary)}" +
+    ".kg-lista-titulo{font-weight:600;color:var(--secondary)}" +
+    ".kg-lista-texto{font-size:.85rem;color:var(--dark);white-space:pre-wrap}" +
+    ".kg-lista-fecha{font-size:.7rem;color:var(--gray)}" +
+    "#kg-notas{margin-top:2rem;display:flex;flex-direction:column;gap:14px}" +
+    "#kg-notas h3{margin:0 0 6px 0;font-size:1rem}" +
+    ".kg-nota-autora{border-left:3px solid var(--tertiary);padding:8px 14px;border-radius:0 8px 8px 0;background:rgba(255,255,255,.02)}" +
+    ".kg-nota-autora p{margin:0;white-space:pre-wrap}" +
+    ".kg-nota-mia textarea{resize:vertical;min-height:90px}" +
+    ".kg-nota-pie{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:.8rem;color:var(--gray)}" +
+    ".kg-estado{margin-left:auto}" +
+    ".kg-nota-invita{font-size:.85rem;color:var(--gray);margin:0}";
+  document.head.appendChild(css);
+
+  // ------------------------------------------------------------- arranque
+  function alNavegar() {
+    if (!sb) return;
+    cajaLateral();
+    panelPagina();
+  }
+
+  cargarSdk().then(function () {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    sb.auth.onAuthStateChange(function (evento, sesion) {
+      // Tras pulsar el enlace de "olvidé la contraseña", Supabase abre la web con esta sesión especial.
+      if (evento === "PASSWORD_RECOVERY") {
+        var nueva = prompt("Escribe tu nueva contraseña (mín. 6 caracteres):");
+        if (nueva && nueva.length >= 6) sb.auth.updateUser({ password: nueva });
+      }
+      // Fuera del callback: Supabase recomienda no llamar a la API dentro de él.
+      setTimeout(function () { refrescarSesion(sesion).then(alNavegar); }, 0);
+    });
+  }).catch(function () { /* sin conexión con el CDN: el sitio funciona igual, sin notas */ });
+
+  document.addEventListener("nav", alNavegar);
+})();
