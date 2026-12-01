@@ -775,6 +775,20 @@ async function main() {
     "jlpt-n1": [],
   };
 
+  // Kanji con ficha propia: el texto de «Origen del glifo» enlaza a ellos.
+  const kanjiConFicha = new Set(kanjiRecords.map((r) => getValor(r, ["Kanji", "Character"])).filter(Boolean));
+  const formatearGlifo = (texto, propio) =>
+    texto
+      .split("\n")
+      .map((linea) => {
+        const lista = /^- /.test(linea);
+        const cuerpo = (lista ? linea.slice(2) : linea)
+          .replace(/([\\`*_\[\]<>|~#=$])/g, "\\$1")
+          .replace(/\p{Script=Han}/gu, (c) => (c !== propio && kanjiConFicha.has(c) ? `[[kanji/${nombreSeguro(c)}|${c}]]` : c));
+        return (lista ? "- " : "") + cuerpo;
+      })
+      .join("\n");
+
   kanjiRecords.forEach((row) => {
     const kanji = getValor(row, ["Kanji", "Character"]);
     if (!kanji) return;
@@ -786,6 +800,7 @@ async function main() {
     const kyujitaiAntiguo = getValor(row, ["Kyujitai (Kanji Antiguo)", "Kyujitai"]);
     const etimologiaRaw = getValor(row, ["Etimología", "Etimologia", "Etymology"]);
     const etimologia = limpiarEtimologiaWiktionary(etimologiaRaw);
+    const glifoWikt = getValor(row, ["Glyph origin (Wikt)"]);
     const esKyujitai = esVerdadero(getValor(row, ["Kyūjitai (旧字体)", "Kyujitai (旧字体)", "Kyujitai"]));
     const esHyougaiji = esVerdadero(getValor(row, ["Hyōgaiji (表外字)", "Hyougaiji (表外字)", "Hyogaiji", "Hyougaiji"]));
     const esJoyo = esVerdadero(getValor(row, ["Jōyō Kanji (常用漢字)", "Joyo Kanji (常用漢字)", "Joyo", "Jōyō"]));
@@ -882,7 +897,15 @@ ${[
 ---
 
 ## Etimología
-${etimologia}
+${glifoWikt ? `### Origen del glifo
+
+${formatearGlifo(glifoWikt, kanji)}
+
+<p class="fuente-glifo">Fuente: Wiktionary, «Glyph origin» (CC BY-SA 4.0).</p>
+
+### Etimología
+
+` : ""}${etimologia}
 
 ${seccionPracticadorKanji(kanji)}
 ${seccionImagenes(kanji)}`;

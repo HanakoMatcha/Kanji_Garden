@@ -1,0 +1,49 @@
+name: Glyph origin desde Wiktionary
+
+# Rellena la columna "Glyph origin (Wikt)" de la tabla kanji en Supabase con la sección
+# «Glyph origin» de Wiktionary. No toca "Etimología". Se lanza a mano desde Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "faltantes = solo kanji aún no consultados · todos = volver a consultarlos todos"
+        type: choice
+        options: [faltantes, todos]
+        default: faltantes
+      limite:
+        description: "Máximo de kanji en esta ejecución (vacío = sin límite)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glifos-wiktionary
+  cancel-in-progress: false
+
+jobs:
+  glifos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Consultar Wiktionary y guardar en Supabase
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          MODO: ${{ inputs.modo }}
+          LIMITE: ${{ inputs.limite }}
+        run: |
+          args=()
+          [ "$MODO" = "todos" ] && args+=(--todos)
+          if [ -n "$LIMITE" ]; then
+            if [[ "$LIMITE" =~ ^[0-9]+$ ]]; then args+=(--limite "$LIMITE"); else echo "Límite no válido: $LIMITE"; exit 1; fi
+          fi
+          node scripts/glifos_wiktionary.mjs "${args[@]}"

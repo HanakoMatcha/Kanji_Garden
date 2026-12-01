@@ -1,3 +1,4 @@
 Fuentes:
 - RADKFILE / KRADFILE y KANJIDIC2 — Electronic Dictionary Research and Development Group (EDRDG), https://www.edrdg.org/ — licencia CC BY-SA 4.0. Usados en el buscador de kanji por radicales (/buscar/).
 - Reconocimiento de escritura a mano: Google Input Tools (servicio en línea, llamado desde el navegador).
+- Origen del glifo (Glyph origin) de cada kanji — Wiktionary en inglés, https://en.wiktionary.org/ — licencia CC BY-SA 4.0. Descargado con scripts/glifos_wiktionary.mjs.

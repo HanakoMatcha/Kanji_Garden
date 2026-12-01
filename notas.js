@@ -452,7 +452,8 @@
     ".kg-corazon-nota{font-size:.85rem;color:var(--gray)}" +
     ".blog-fecha{color:var(--gray);font-size:.9rem;margin-top:0}" +
     ".blog-resumen{font-size:1.1rem;color:var(--darkgray);border-left:3px solid var(--secondary);padding-left:12px}" +
-    ".kg-sugerir-pie{font-size:.85rem;margin:.4rem 0 0}";
+    ".kg-sugerir-pie{font-size:.85rem;margin:.4rem 0 0}" +
+    ".fuente-glifo{font-size:.8rem;color:var(--gray)}";
   document.head.appendChild(css);
 
   // ------------------------------------------------------------- arranque
