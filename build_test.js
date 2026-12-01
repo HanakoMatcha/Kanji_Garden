@@ -1315,8 +1315,12 @@ ${post.texto || ""}
 `;
       escribirSiCambio(path.join(dirBlog, `${post.slug}.md`), md);
     }
+    // Sin el listado automático de Quartz: quedaría fijo hasta compilar. La lista de abajo se pone al día sola.
     const indiceBlog = `---
 title: "Blog"
+showDate: false
+showReadingTime: false
+enableFolderListing: false
 ---
 Textos sobre kanji, etimología e historia de Japón.
 
