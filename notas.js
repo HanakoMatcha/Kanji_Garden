@@ -315,6 +315,108 @@
     });
   }
 
+  // ------------------------------------------------------------- blog en vivo
+  // Los posts se leen de Supabase al abrir la página. Si hay una versión más nueva que
+  // la compilada (o el post aún no tiene página), se muestra esa. La compilación diaria
+  // vuelve a leer Supabase, así que nada se pierde: solo se adelanta lo que ya verás mañana.
+  var MARKED = "https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js";
+  var PURIFY = "https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js";
+  var turnoBlog = 0;
+
+  function cargarScript(src, listo) {
+    return new Promise(function (ok, mal) {
+      if (listo()) return ok();
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = ok;
+      s.onerror = mal;
+      document.head.appendChild(s);
+    });
+  }
+  function cargarMarkdown() {
+    return Promise.all([
+      cargarScript(MARKED, function () { return !!window.marked; }),
+      cargarScript(PURIFY, function () { return !!window.DOMPurify; })
+    ]);
+  }
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function fechaLarga(f) {
+    var d = new Date(f + "T12:00:00Z");
+    return isNaN(d) ? String(f) : d.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  }
+  function rutaBlog() {
+    // En la página 404 el slug del body es "404": la ruta real está en la URL.
+    var p = location.pathname.slice(BASE.length).replace(/^\/+/, "").replace(/\.html$/, "").replace(/\/$/, "");
+    try { p = decodeURIComponent(p); } catch (e) {}
+    var m = /^blog(?:\/(index)?|\/([a-z0-9]+(?:-[a-z0-9]+)*))?$/.exec(p);
+    if (!m) return null;
+    return m[2] ? { post: m[2] } : { indice: true };
+  }
+  // [[destino|texto]] de Quartz → enlace normal (la compilación los resuelve mejor).
+  function wikilinks(md) {
+    return String(md || "").replace(/!?\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, function (_, destino, ancla, texto) {
+      var href = BASE + "/" + destino.trim().replace(/\.md$/, "").split("/").map(function (s) { return encodeURIComponent(s.replace(/ /g, "-")); }).join("/") + (ancla || "");
+      return "[" + (texto || destino).replace(/[\[\]]/g, "") + "](" + href + ")";
+    });
+  }
+  function htmlPost(p) {
+    var cuerpo = window.DOMPurify.sanitize(window.marked.parse(wikilinks(p.texto)), { ADD_ATTR: ["target"] });
+    return '<p class="blog-fecha">' + escHtml(fechaLarga(p.fecha)) + "</p>" +
+      (p.resumen ? '<p class="blog-resumen">' + escHtml(p.resumen) + "</p>" : "") +
+      cuerpo +
+      '<div class="kg-corazon" data-post="' + escHtml(p.slug) + '" data-actualizada="' + escHtml(p.actualizada) + '"></div>';
+  }
+  function articulo() {
+    return document.querySelector(".center article") || document.querySelector("article");
+  }
+
+  function blogVivo() {
+    var ruta = rutaBlog();
+    if (!ruta) return;
+    var mio = ++turnoBlog;
+    if (ruta.indice) {
+      var lista = document.querySelector(".kg-blog-lista");
+      if (!lista) return;
+      sb.from("posts").select("slug,titulo,fecha,resumen").eq("publicado", true)
+        .order("fecha", { ascending: false }).order("titulo").then(function (r) {
+          if (mio !== turnoBlog || r.error || !r.data) return;
+          lista.innerHTML = r.data.map(function (p) {
+            return '<li><strong><a href="' + BASE + "/blog/" + escHtml(p.slug) + '">' + escHtml(p.titulo || p.slug) +
+              "</a></strong> · " + escHtml(fechaLarga(p.fecha)) + (p.resumen ? "<br>" + escHtml(p.resumen) : "") + "</li>";
+          }).join("");
+        });
+      return;
+    }
+    var caja = document.querySelector(".kg-corazon[data-post]");
+    var compilada = caja ? caja.getAttribute("data-actualizada") || "" : null; // null: no hay página compilada
+    sb.from("posts").select("slug,titulo,fecha,resumen,texto,actualizada").eq("slug", ruta.post).eq("publicado", true)
+      .maybeSingle().then(function (r) {
+        if (mio !== turnoBlog || r.error) return;
+        var p = r.data;
+        var art = articulo();
+        if (!art) return;
+        if (!p) {
+          // Lo despublicaste o lo borraste después de compilar.
+          if (compilada !== null) art.innerHTML = '<p class="blog-fecha">Este post ya no está disponible.</p>';
+          return;
+        }
+        if (compilada !== null && compilada === p.actualizada) return; // la página compilada ya está al día
+        return cargarMarkdown().then(function () {
+          if (mio !== turnoBlog) return;
+          art.innerHTML = htmlPost(p);
+          var h1 = document.querySelector("h1.article-title");
+          if (h1) h1.textContent = p.titulo || p.slug;
+          else art.insertAdjacentHTML("afterbegin", '<h1 class="article-title">' + escHtml(p.titulo || p.slug) + "</h1>");
+          document.title = p.titulo || p.slug;
+          corazones();
+        });
+      });
+  }
+
   // ------------------------------------------------------------- buzón de sugerencias
   function abrirSugerencia() {
     var pagina = slugActual() || "index";
@@ -452,6 +554,7 @@
     ".kg-corazon-nota{font-size:.85rem;color:var(--gray)}" +
     ".blog-fecha{color:var(--gray);font-size:.9rem;margin-top:0}" +
     ".blog-resumen{font-size:1.1rem;color:var(--darkgray);border-left:3px solid var(--secondary);padding-left:12px}" +
+    ".kg-blog-lista li{margin:.6rem 0}" +
     ".kg-sugerir-pie{font-size:.85rem;margin:.4rem 0 0}" +
     ".fuente-glifo{font-size:.8rem;color:var(--gray)}";
   document.head.appendChild(css);
@@ -462,6 +565,7 @@
     cajaLateral();
     panelPagina();
     corazones();
+    blogVivo();
     enlacePie();
   }
 

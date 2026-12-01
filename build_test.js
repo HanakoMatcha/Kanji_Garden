@@ -1311,7 +1311,7 @@ ${etiquetas.map((t) => `  - ${t}`).join("\n")}
 ${post.resumen ? `<p class="blog-resumen">${escaparHtml(post.resumen)}</p>\n` : ""}
 ${post.texto || ""}
 
-<div class="kg-corazon" data-post="${escaparHtml(post.slug)}"></div>
+<div class="kg-corazon" data-post="${escaparHtml(post.slug)}" data-actualizada="${escaparHtml(post.actualizada || "")}"></div>
 `;
       escribirSiCambio(path.join(dirBlog, `${post.slug}.md`), md);
     }
@@ -1320,7 +1320,9 @@ title: "Blog"
 ---
 Textos sobre kanji, etimología e historia de Japón.
 
-${postsBlog.map((p) => `- **[[blog/${p.slug}|${String(p.titulo || p.slug).replace(/[\[\]|]/g, "")}]]** · ${fechaLarga(p.fecha)}${p.resumen ? `<br>${escaparHtml(p.resumen)}` : ""}`).join("\n")}
+<ul class="kg-blog-lista">
+${postsBlog.map((p) => `<li><strong><a href="/blog/${p.slug}">${escaparHtml(p.titulo || p.slug)}</a></strong> · ${escaparHtml(fechaLarga(p.fecha))}${p.resumen ? `<br>${escaparHtml(p.resumen)}` : ""}</li>`).join("\n")}
+</ul>
 `;
     escribirSiCambio(path.join(dirBlog, "index.md"), indiceBlog);
   }
