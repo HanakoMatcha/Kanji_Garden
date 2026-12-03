@@ -1,6 +1,7 @@
 /* Estética de cuaderno de artista (blog de Kanji Garden). Copia del de Vorágine Literaria (sin sus letras ni su portada).
    deploy.yml lo añade a custom.scss y lo copia junto al editor. Solo afecta al blog
-   (body[data-slug^="blog/"]) y a la vista previa del editor (article.vista).
+   (body[data-slug^="blog/"]), a las notas de la autora en las fichas (.kg-nota-autora)
+   y a la vista previa del editor (article.vista).
    - Citas (> texto): recorte de papel pegado con cinta washi (al azar).
      Con > [!cita-rayas|lunares|cuadros|lisa|diagonales|sin] se elige la cinta (menú ❝ del editor).
    - Recuadros (> [!nota] …): nota adhesiva translúcida, del color de su tipo.
@@ -35,7 +36,7 @@
 
 /* ---------- Cita: recorte pegado ---------- */
 /* «Cita» = cita normal o recuadro [!cita-…] (cita con la cinta elegida). */
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"] {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"] {
   position: relative;
   margin: 2.2rem 0.6rem 1.8rem;
   padding: 1.1rem 1.4rem;
@@ -44,7 +45,7 @@
   box-shadow: var(--recorte-sombra);
   transform: rotate(-0.4deg);
 }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout)::before, :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]::before {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout)::before, :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]::before {
   /* Cinta washi: semitransparente, con rayas suaves y bordes dentados. */
   content: "";
   position: absolute;
@@ -65,79 +66,79 @@
 /* Cinta distinta en cada cita. Tres ciclos de largo distinto (5 diseños, 3 giros,
    2 posiciones) se combinan de forma que parece al azar, pero cada cita conserva
    siempre su cinta al volver a abrir la página. */
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"] {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"] {
   /* 1: rayas */
   --washi-base: var(--washi-rosa);
   --washi-dibujo: repeating-linear-gradient(90deg, transparent 0 6px, var(--washi-claro) 6px 9px), var(--washi-rosa);
 }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout):nth-of-type(5n + 2), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]:nth-of-type(5n + 2) {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout):nth-of-type(5n + 2), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]:nth-of-type(5n + 2) {
   /* 2: lunares */
   --washi-base: var(--washi-lavanda);
   --washi-dibujo: radial-gradient(circle, var(--washi-claro) 2px, transparent 2.5px) 0 0 / 9px 9px, var(--washi-lavanda);
 }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout):nth-of-type(5n + 3), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]:nth-of-type(5n + 3) {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout):nth-of-type(5n + 3), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]:nth-of-type(5n + 3) {
   /* 3: cuadros vichy */
   --washi-base: var(--washi-salvia);
   --washi-dibujo: linear-gradient(90deg, var(--washi-claro) 50%, transparent 50%) 0 0 / 10px 10px,
                   linear-gradient(var(--washi-claro) 50%, transparent 50%) 0 0 / 10px 10px, var(--washi-salvia);
 }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout):nth-of-type(5n + 4), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]:nth-of-type(5n + 4) {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout):nth-of-type(5n + 4), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]:nth-of-type(5n + 4) {
   /* 4: liso, como cinta de papel */
   --washi-base: var(--washi-mostaza);
   --washi-dibujo: var(--washi-mostaza);
 }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout):nth-of-type(5n), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]:nth-of-type(5n) {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout):nth-of-type(5n), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]:nth-of-type(5n) {
   /* 5: diagonales */
   --washi-base: var(--washi-azul);
   --washi-dibujo: repeating-linear-gradient(45deg, transparent 0 5px, var(--washi-claro) 5px 8px), var(--washi-azul);
 }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout):nth-of-type(3n + 2), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]:nth-of-type(3n + 2) { --washi-giro: 2.5deg; }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout):nth-of-type(3n), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]:nth-of-type(3n) { --washi-giro: -1.5deg; }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout):nth-of-type(2n), :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]:nth-of-type(2n) { --washi-desvio: 2.5rem; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout):nth-of-type(3n + 2), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]:nth-of-type(3n + 2) { --washi-giro: 2.5deg; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout):nth-of-type(3n), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]:nth-of-type(3n) { --washi-giro: -1.5deg; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout):nth-of-type(2n), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]:nth-of-type(2n) { --washi-desvio: 2.5rem; }
 
 /* Cinta elegida en el editor: > [!cita-lunares] etc. */
-:is(body[data-slug^="blog/"] article, article.vista) .callout.cita-rayas[data-callout="cita-rayas"] {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout.cita-rayas[data-callout="cita-rayas"] {
   --washi-base: var(--washi-rosa);
   --washi-dibujo: repeating-linear-gradient(90deg, transparent 0 6px, var(--washi-claro) 6px 9px), var(--washi-rosa);
 }
-:is(body[data-slug^="blog/"] article, article.vista) .callout.cita-lunares[data-callout="cita-lunares"] {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout.cita-lunares[data-callout="cita-lunares"] {
   --washi-base: var(--washi-lavanda);
   --washi-dibujo: radial-gradient(circle, var(--washi-claro) 2px, transparent 2.5px) 0 0 / 9px 9px, var(--washi-lavanda);
 }
-:is(body[data-slug^="blog/"] article, article.vista) .callout.cita-cuadros[data-callout="cita-cuadros"] {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout.cita-cuadros[data-callout="cita-cuadros"] {
   --washi-base: var(--washi-salvia);
   --washi-dibujo: linear-gradient(90deg, var(--washi-claro) 50%, transparent 50%) 0 0 / 10px 10px,
                   linear-gradient(var(--washi-claro) 50%, transparent 50%) 0 0 / 10px 10px, var(--washi-salvia);
 }
-:is(body[data-slug^="blog/"] article, article.vista) .callout.cita-lisa[data-callout="cita-lisa"] {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout.cita-lisa[data-callout="cita-lisa"] {
   --washi-base: var(--washi-mostaza);
   --washi-dibujo: var(--washi-mostaza);
 }
-:is(body[data-slug^="blog/"] article, article.vista) .callout.cita-diagonales[data-callout="cita-diagonales"] {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout.cita-diagonales[data-callout="cita-diagonales"] {
   --washi-base: var(--washi-azul);
   --washi-dibujo: repeating-linear-gradient(45deg, transparent 0 5px, var(--washi-claro) 5px 8px), var(--washi-azul);
 }
-:is(body[data-slug^="blog/"] article, article.vista) .callout.cita-sin[data-callout="cita-sin"]::before,
-:is(body[data-slug^="blog/"] article, article.vista) .callout.cita-sin[data-callout="cita-sin"]::after { display: none !important; }
-:is(body[data-slug^="blog/"] article, article.vista) .callout.cita-sin[data-callout="cita-sin"] { margin-top: 1.4rem; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout.cita-sin[data-callout="cita-sin"]::before,
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout.cita-sin[data-callout="cita-sin"]::after { display: none !important; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout.cita-sin[data-callout="cita-sin"] { margin-top: 1.4rem; }
 /* La cita con cinta elegida es un recuadro de Quartz por dentro: sin título, sin icono,
    sin recorte (overflow) para que la cinta asome por arriba. */
-:is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"] {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"] {
   overflow: visible;
   border: none;
   border-radius: 0;
 }
-:is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"] > .callout-title { display: none; }
-:is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"] > .callout-content > :first-child { margin-top: 0; }
-:is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"] > .callout-content > :last-child { margin-bottom: 0; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"] > .callout-title { display: none; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"] > .callout-content > :first-child { margin-top: 0; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"] > .callout-content > :last-child { margin-bottom: 0; }
 
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout) > :first-child { margin-top: 0; }
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout) > :last-child { margin-bottom: 0; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout) > :first-child { margin-top: 0; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout) > :last-child { margin-bottom: 0; }
 /* Citas seguidas: alternan la inclinación para que no parezcan un bloque. */
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout) + blockquote:not(.callout) { transform: rotate(0.35deg); }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout) + blockquote:not(.callout) { transform: rotate(0.35deg); }
 
 /* ---------- Recuadro: nota adhesiva ---------- */
-:is(body[data-slug^="blog/"] article, article.vista) .callout:not([data-callout|="cita"]) {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout:not([data-callout|="cita"]) {
   position: relative;
   margin: 1.8rem 0.4rem;
   padding-bottom: 0.6rem;
@@ -147,9 +148,9 @@
   box-shadow: var(--nota-sombra);
   transform: rotate(0.5deg);
 }
-:is(body[data-slug^="blog/"] article, article.vista) .callout:not([data-callout|="cita"]) .callout-title { color: var(--color); }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout:not([data-callout|="cita"]) .callout-title { color: var(--color); }
 /* Esquina inferior derecha un poco levantada (lejos del texto, que empieza a la izquierda). */
-:is(body[data-slug^="blog/"] article, article.vista) .callout:not([data-callout|="cita"])::after {
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout:not([data-callout|="cita"])::after {
   content: "";
   position: absolute;
   right: 0;
@@ -162,17 +163,17 @@
   pointer-events: none;
 }
 /* Recuadros dentro de citas o de otros recuadros: planos, para no apilar efectos. */
-:is(body[data-slug^="blog/"] article, article.vista) .callout .callout,
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout) .callout { transform: none; box-shadow: none; }
-:is(body[data-slug^="blog/"] article, article.vista) .callout .callout::after,
-:is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout) .callout::after { display: none; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout .callout,
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout) .callout { transform: none; box-shadow: none; }
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout .callout::after,
+:is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout) .callout::after { display: none; }
 
 /* ---------- Modo oscuro: neón ---------- */
 /* Resplandor detrás de cada cinta, de su mismo color. */
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout)::after,
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout)::after,
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]::after,
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"]::after {
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout)::after,
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout)::after,
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]::after,
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"]::after {
   content: "";
   position: absolute;
   top: -0.7rem;
@@ -188,53 +189,53 @@
   z-index: 0;
 }
 /* Notas adhesivas en colores neón (los de los resaltados del editor), con borde y brillo. */
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout, :root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout { --neon: #3d7bff; }
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="abstract"],
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="info"],
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="todo"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="abstract"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="info"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="todo"] { --neon: #00f0ff; }
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="tip"],
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="success"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="tip"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="success"] { --neon: #39ff14; }
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="question"],
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="warning"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="question"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="warning"] { --neon: #ff9a1f; }
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="failure"],
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="danger"],
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="bug"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="failure"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="danger"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="bug"] { --neon: #ff3b3b; }
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="example"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="example"] { --neon: #b44dff; }
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="quote"],
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout="quote"] { --neon: #ff2fd0; }
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout:not([data-callout|="cita"]),
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout:not([data-callout|="cita"]) {
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout, :root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout { --neon: #3d7bff; }
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="abstract"],
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="info"],
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="todo"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="abstract"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="info"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="todo"] { --neon: #00f0ff; }
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="tip"],
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="success"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="tip"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="success"] { --neon: #39ff14; }
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="question"],
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="warning"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="question"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="warning"] { --neon: #ff9a1f; }
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="failure"],
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="danger"],
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="bug"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="failure"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="danger"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="bug"] { --neon: #ff3b3b; }
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="example"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="example"] { --neon: #b44dff; }
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="quote"],
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout="quote"] { --neon: #ff2fd0; }
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout:not([data-callout|="cita"]),
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout:not([data-callout|="cita"]) {
   --color: var(--neon);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--neon) 55%, transparent),
     0 0 18px -3px color-mix(in srgb, var(--neon) 55%, transparent),
     0 10px 20px -8px rgba(0, 0, 0, 0.65);
 }
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout .callout-title,
-:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista) .callout .callout-title {
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout .callout-title,
+:root[data-theme="dark"] :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout .callout-title {
   text-shadow: 0 0 8px color-mix(in srgb, var(--neon) 70%, transparent);
 }
 
 /* En pantallas estrechas el papel ocupa todo el ancho y sin giro (se lee mejor). */
 @media (max-width: 600px) {
-  :is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout),
-  :is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout) + blockquote:not(.callout),
-  :is(body[data-slug^="blog/"] article, article.vista) .callout[data-callout|="cita"],
-  :is(body[data-slug^="blog/"] article, article.vista) .callout { transform: none; margin-left: 0; margin-right: 0; }
+  :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout),
+  :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout) + blockquote:not(.callout),
+  :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout[data-callout|="cita"],
+  :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout { transform: none; margin-left: 0; margin-right: 0; }
 }
 @media print {
-  :is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout), :is(body[data-slug^="blog/"] article, article.vista) .callout { transform: none; box-shadow: none; }
-  :is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout)::before, :is(body[data-slug^="blog/"] article, article.vista) blockquote:not(.callout)::after,
-  :is(body[data-slug^="blog/"] article, article.vista) .callout::after { display: none; }
+  :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout), :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout { transform: none; box-shadow: none; }
+  :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout)::before, :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) blockquote:not(.callout)::after,
+  :is(body[data-slug^="blog/"] article, article.vista, .kg-nota-autora) .callout::after { display: none; }
 }

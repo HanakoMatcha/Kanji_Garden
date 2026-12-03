@@ -835,6 +835,9 @@ jobs:
           mkdir -p public/editor
           cp editor.html public/editor/index.html
           cp herramientas_md.js formato.css cuaderno.css public/editor/
+          # La misma barra para las notas de la autora en las fichas (notas.js la carga si eres admin).
+          mkdir -p public/static
+          cp herramientas_md.js public/static/
           # Datos del jardín para enlazar kanji, componentes, vocabulario y gramática.
           if [ -f analizador_datos.json ]; then
             cp analizador_datos.json public/static/analizador.json

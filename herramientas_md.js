@@ -1,7 +1,9 @@
 // Barra de formato del editor del blog (la misma que el editor de Vorágine Literaria):
 // negrita, colores, títulos, citas con cinta washi (❝), recuadros (▣), listas, notas al pie,
 // enlaces, vista en vivo lado a lado (◧) y vista previa (👁).
-// Uso: HerramientasMD.montar(textarea, { subirImagen: function (area, aviso) {…} }).
+// Uso: HerramientasMD.montar(textarea, { subirImagen: function (f, area, aviso) {…}, clave, apilado }).
+//   clave: nombre en localStorage para recordar la vista en vivo; apilado: la vista va debajo
+//   del texto, no al lado (para cajas angostas, como las notas de la autora en las fichas).
 // Las cintas y notas adhesivas se ven con cuaderno.css; los colores, con formato.css
 // (deploy.yml los copia junto al editor y los añade al sitio, solo para el blog).
 // Necesita marked y DOMPurify (los carga el editor).
@@ -463,6 +465,10 @@
     .edicion.en-vivo .vista { height: auto; max-height: 60vh; }
   }
   body.modo-vivo .ficha { position: static; max-height: none; overflow: visible; }
+  .edicion.apilado.en-vivo { grid-template-columns: minmax(0, 1fr); }
+  .edicion.apilado .md-texto { min-height: 8rem; }
+  .edicion.apilado.en-vivo .md-texto { height: auto; min-height: 8rem; resize: vertical; }
+  .edicion.apilado.en-vivo .vista, .edicion.apilado .vista { height: auto; min-height: 4rem; max-height: 60vh; }
 `;
   function estilos() {
     if (document.getElementById("herramientas-md-css")) return;
@@ -475,6 +481,7 @@
   function montar(texto, op) {
     op = op || {};
     estilos();
+    var CLAVE_VIVO = op.clave || "kg-editor-vivo";
     texto.classList.add("md-texto");
     texto.setAttribute("spellcheck", "true");
     var vista = el("article", { class: "vista", hidden: "" });
@@ -520,7 +527,7 @@
       if (k === "b") { e.preventDefault(); envolverLineas(texto, "**", "**", "texto en negrita"); texto.dispatchEvent(new Event("input", { bubbles: true })); }
       else if (k === "i") { e.preventDefault(); envolverLineas(texto, "*", "*", "texto en cursiva"); texto.dispatchEvent(new Event("input", { bubbles: true })); }
     });
-    var edicion = el("div", { class: "edicion" });
+    var edicion = el("div", { class: "edicion" + (op.apilado ? " apilado" : "") });
     texto.parentNode.insertBefore(barra, texto);
     texto.parentNode.insertBefore(edicion, texto);
     edicion.appendChild(texto);
@@ -551,12 +558,12 @@
       var on = forzar != null ? forzar : !edicion.classList.contains("en-vivo");
       if (on && texto.hidden) { texto.hidden = false; btnVista.setAttribute("aria-pressed", "false"); }
       edicion.classList.toggle("en-vivo", on);
-      document.body.classList.toggle("modo-vivo", on);
+      if (!op.apilado) document.body.classList.toggle("modo-vivo", on);
       btnVivo.setAttribute("aria-pressed", String(on));
       vista.hidden = !on;
       ultimo = null;
       if (on) { ultimo = texto.value; pintarVista(); }
-      try { localStorage.setItem("kg-editor-vivo", on ? "1" : "0"); } catch (e) {}
+      try { localStorage.setItem(CLAVE_VIVO, on ? "1" : "0"); } catch (e) {}
     }
     texto.addEventListener("input", refrescarVivo);
     barra.addEventListener("click", function () { setTimeout(refrescarVivo, 0); });
@@ -565,7 +572,7 @@
       var r = texto.scrollTop / Math.max(1, texto.scrollHeight - texto.clientHeight);
       vista.scrollTop = r * (vista.scrollHeight - vista.clientHeight);
     });
-    try { if (localStorage.getItem("kg-editor-vivo") === "1") alternarVivo(true); } catch (e) {}
+    try { if (localStorage.getItem(CLAVE_VIVO) === "1") alternarVivo(true); } catch (e) {}
     return { barra: barra, vista: vista, apagar: function () { document.body.classList.remove("modo-vivo"); } };
   }
 

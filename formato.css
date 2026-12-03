@@ -1,7 +1,7 @@
 /* Formato extra del editor de Vorágine: resaltados, letra y subrayado de colores,
    texto centrado. Modo claro: pasteles. Modo oscuro: neones.
    Copia del de Vorágine Literaria. deploy.yml lo añade a custom.scss y lo copia junto al editor;
-   el ==resaltado== sin clase solo cambia en el blog. */
+   el ==resaltado== sin clase solo cambia en el blog y en las notas de la autora. */
 :root {
   --hl-amarillo: #fff3a3; --tx-amarillo: #b08900;
   --hl-naranja: #ffd9b3; --tx-naranja: #d47a1f;
@@ -25,7 +25,7 @@
   --hl-texto: #120d18; --hl-brillo: 0 0 8px;
 }
 /* ==resaltado== sin color = amarillo */
-:is(body[data-slug^="blog/"], .vista) mark:not([class]) { background: var(--hl-amarillo) !important; color: var(--hl-texto) !important; padding: 0 .15em; border-radius: 3px; }
+:is(body[data-slug^="blog/"], .vista, .kg-nota-autora) mark:not([class]) { background: var(--hl-amarillo) !important; color: var(--hl-texto) !important; padding: 0 .15em; border-radius: 3px; }
 mark[class^="hl-"] { color: var(--hl-texto) !important; padding: 0 .15em; border-radius: 3px; }
 mark.hl-amarillo { background: var(--hl-amarillo) !important; }
 mark.hl-naranja { background: var(--hl-naranja) !important; }
@@ -36,7 +36,7 @@ mark.hl-azul { background: var(--hl-azul) !important; }
 mark.hl-turquesa { background: var(--hl-turquesa) !important; }
 mark.hl-verde { background: var(--hl-verde) !important; }
 :root[saved-theme="dark"] mark[class^="hl-"], :root[data-theme="dark"] mark[class^="hl-"],
-:root[saved-theme="dark"] :is(body[data-slug^="blog/"], .vista) mark:not([class]), :root[data-theme="dark"] :is(body[data-slug^="blog/"], .vista) mark:not([class]) { box-shadow: 0 0 8px rgba(255,255,255,.18); }
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"], .vista, .kg-nota-autora) mark:not([class]), :root[data-theme="dark"] :is(body[data-slug^="blog/"], .vista, .kg-nota-autora) mark:not([class]) { box-shadow: 0 0 8px rgba(255,255,255,.18); }
 .tx-amarillo { color: var(--tx-amarillo) !important; }
 .tx-naranja { color: var(--tx-naranja) !important; }
 .tx-rojo { color: var(--tx-rojo) !important; }

@@ -199,10 +199,15 @@
       if (mio !== turno) return;
       (res[0].data || []).forEach(function (n) {
         if (!n.texto.trim() || (usuario && n.user_id === usuario.id)) return;
-        panel.appendChild(el("div", { class: "kg-nota-autora" }, [
-          el("h3", { texto: "Nota de la autora" }),
-          el("p", { texto: n.texto })
-        ]));
+        // Con formato: citas con cinta washi, recuadros como notas adhesivas, colores (cuaderno.css
+        // y formato.css). Mientras carga marked, o si no carga, se ve como texto simple.
+        var cuerpo = el("div", { class: "kg-nota-cuerpo" }, [el("p", { class: "kg-nota-plano", texto: n.texto })]);
+        panel.appendChild(el("div", { class: "kg-nota-autora" }, [el("h3", { texto: "Nota de la autora" }), cuerpo]));
+        cargarMarkdown().then(function () {
+          if (mio !== turno) return;
+          cuerpo.innerHTML = window.DOMPurify.sanitize(window.marked.parse(marcarRecuadros(wikilinks(n.texto))), { ADD_ATTR: ["target"] });
+          decorarRecuadros(cuerpo);
+        }).catch(function () {});
       });
 
       var sugerir = el("p", { class: "kg-nota-invita" }, [
@@ -256,6 +261,13 @@
         area,
         el("div", { class: "kg-nota-pie" }, pie)
       ]));
+      // La autora escribe con la misma barra que el blog (cintas, recuadros, colores, vista en vivo ◧).
+      if (esAdmin) {
+        area.placeholder = "Mnemotecnia, dudas, frases de ejemplo… Usa la barra para citas con cinta, recuadros y colores.";
+        Promise.all([cargarScript(BASE + "/static/herramientas_md.js", function () { return !!window.HerramientasMD; }), cargarMarkdown()])
+          .then(function () { if (mio === turno && area.isConnected) HerramientasMD.montar(area, { clave: "kg-nota-vivo", apilado: true }); })
+          .catch(function () {});
+      }
       panel.appendChild(sugerir);
     });
   }
@@ -577,7 +589,9 @@
     "#kg-notas{margin-top:2rem;display:flex;flex-direction:column;gap:14px}" +
     "#kg-notas h3{margin:0 0 6px 0;font-size:1rem}" +
     ".kg-nota-autora{border-left:3px solid var(--tertiary);padding:8px 14px;border-radius:0 8px 8px 0;background:rgba(255,255,255,.02)}" +
-    ".kg-nota-autora p{margin:0;white-space:pre-wrap}" +
+    ".kg-nota-autora p{margin:.4rem 0}.kg-nota-autora .kg-nota-plano{margin:0;white-space:pre-wrap}" +
+    ".kg-nota-autora .kg-nota-cuerpo>:first-child{margin-top:0}.kg-nota-autora .kg-nota-cuerpo>:last-child{margin-bottom:0}" +
+    ".kg-nota-autora img{max-width:100%;height:auto}" +
     ".kg-nota-mia textarea{resize:vertical;min-height:90px}" +
     ".kg-nota-pie{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:.8rem;color:var(--gray)}" +
     ".kg-estado{margin-left:auto}" +
