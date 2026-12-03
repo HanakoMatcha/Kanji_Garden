@@ -162,6 +162,26 @@
       orden: [["fecha", false], ["id", false]],
       textos: { publicado: ["publicado", "borrador"] }
     },
+    // Tus notas de las fichas (las mismas que escribes en «Mis notas» al pie de cada kanji,
+    // palabra, componente o punto de gramática). Las públicas se ven como «Nota de la autora».
+    notas: {
+      nombre: "Notas de la autora",
+      columnas: ["slug", "titulo", "texto", "publica"],
+      etiquetas: { slug: "Ficha", titulo: "Título de la ficha", texto: "Nota", publica: "Pública" },
+      ayudas: {
+        slug: "La dirección de la ficha: kanji/日, vocab/電車, componentes/…, gramatica/…. También puedes pegar el enlace completo.",
+        titulo: "Opcional: solo para reconocerla en esta lista.",
+        texto: "Usa la barra de arriba: citas con cinta (❝), recuadros (▣), colores y ◧ para ver cómo queda mientras escribes.",
+        publica: "Si está marcada, todos la ven en la ficha como «Nota de la autora». Si no, solo tú."
+      },
+      tipos: { texto: "md", publica: "bool" },
+      principal: "slug", unico: "slug", resumen: ["titulo", "publica"],
+      buscar: ["slug", "titulo", "texto"],
+      largas: [],
+      orden: [["actualizada", false]],
+      textos: { publica: ["pública", "privada"] },
+      soloMias: true
+    },
     sugerencias: {
       nombre: "Sugerencias",
       columnas: ["pagina", "texto", "contacto", "creada", "resuelta"],
@@ -182,6 +202,14 @@
     if (c === "creada" && v) return new Date(v).toLocaleString();
     return v;
   }
+  // «https://…/Kanji_Garden/kanji/%E6%97%A5/» → «kanji/日» (la ficha, como la guarda notas.js).
+  function fichaDeEnlace(v) {
+    v = String(v || "").trim().replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "");
+    if (BASE && v.indexOf(BASE + "/") === 0) v = v.slice(BASE.length);
+    v = v.replace(/^\/(Kanji_Garden\/)?/i, "").replace(/\/+$/, "").replace(/\.html$/, "");
+    try { v = decodeURIComponent(v); } catch (e) {}
+    return v.normalize("NFC");
+  }
   function aSlug(t) {
     return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
       .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
@@ -194,6 +222,7 @@
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   var app = document.getElementById("app");
   var estado = { tabla: "vocabulario", filtro: "", filas: [], hayMas: false, actual: null };
+  var miId = null; // las notas de la autora: solo las tuyas (la tabla también deja leer las públicas de otras admins)
 
   function el(tag, attrs, hijos) {
     var n = document.createElement(tag);
@@ -219,6 +248,7 @@
     var sesion = r.data.session;
     if (!sesion) return aviso("Entra con tu cuenta desde el jardín (botón «Entrar» de la barra lateral) y vuelve aquí.", true);
     document.getElementById("quien").textContent = sesion.user.email;
+    miId = sesion.user.id;
     vigilarInactividad(sb, {
       hayCambios: function () { return estado.sucio; },
       pedirClave: function (seguir) { pedirClave(sb, seguir); },
@@ -272,6 +302,7 @@
   function consulta() {
     var def = TABLAS[estado.tabla];
     var q = sb.from(estado.tabla).select("*", { count: "exact" });
+    if (def.soloMias) q = q.eq("user_id", miId);
     (def.orden || [["id", true]]).forEach(function (o) { q = q.order(o[0], { ascending: o[1] }); });
     // Quita los caracteres que tienen significado en los filtros de la API.
     var f = estado.filtro.trim().replace(/[,()"\\*%]/g, " ").trim();
@@ -323,12 +354,14 @@
     var colUnica = def.unico === undefined ? def.principal : def.unico;
     function comprobarDuplicados() {
       if (!colUnica) return Promise.resolve([]);
-      var valor = campos[colUnica].value.trim();
+      var escrito = campos[colUnica].value.trim(), valor = escrito;
       if (!valor) { duplicados = []; avisoDup.innerHTML = ""; return Promise.resolve([]); }
+      if (estado.tabla === "notas") valor = fichaDeEnlace(valor);
       var q = sb.from(estado.tabla).select("*").eq(colUnica, valor).limit(5);
+      if (def.soloMias) q = q.eq("user_id", miId);
       if (fila) q = q.neq("id", fila.id);
       return q.then(function (r) {
-        if (valor !== campos[colUnica].value.trim()) return duplicados; // ya cambió
+        if (escrito !== campos[colUnica].value.trim()) return duplicados; // ya cambió
         duplicados = r.data || [];
         avisoDup.innerHTML = "";
         if (!duplicados.length) return duplicados;
@@ -374,17 +407,19 @@
       });
       if (!fila) comprobarDuplicados();
     }
+    // Barra de formato (la misma del editor de Vorágine): cintas, recuadros, colores,
+    // imágenes y vista en vivo lado a lado. Ver herramientas_md.js.
+    if ((estado.tabla === "posts" || estado.tabla === "notas") && window.HerramientasMD) {
+      HerramientasMD.montar(campos.texto, {
+        subirImagen: function (f, area, aviso) {
+          var carpeta = estado.tabla === "posts" ? (campos.slug.value.trim() || aSlug(campos.titulo.value))
+            : "notas";
+          return subirImagen(f, carpeta, area, aviso);
+        }
+      });
+    }
     // Blog: la dirección se rellena sola a partir del título mientras esté vacía.
     if (estado.tabla === "posts") {
-      // Barra de formato (la misma del editor de Vorágine): cintas, recuadros, colores,
-      // imágenes y vista en vivo lado a lado. Ver herramientas_md.js.
-      if (window.HerramientasMD) {
-        HerramientasMD.montar(campos.texto, {
-          subirImagen: function (f, area, aviso) {
-            return subirImagen(f, campos.slug.value.trim() || aSlug(campos.titulo.value), area, aviso);
-          }
-        });
-      }
       campos.titulo.addEventListener("blur", function () {
         if (!campos.slug.value.trim() && campos.titulo.value.trim()) {
           campos.slug.value = aSlug(campos.titulo.value);
@@ -425,10 +460,17 @@
           if (datos.texto == null) datos.texto = "";
           if (!datos.slug) return decir("Falta el título.", true);
         }
+        if (estado.tabla === "notas") {
+          datos.slug = fichaDeEnlace(datos.slug || "");
+          campos.slug.value = datos.slug;
+          if (datos.titulo == null) datos.titulo = "";
+          if (datos.texto == null) datos.texto = "";
+        }
         if (tipo(def, def.principal) !== "solo" && !datos[def.principal]) return decir("Falta «" + etiqueta(def, def.principal) + "».", true);
         decir("Comprobando duplicados…");
         comprobarDuplicados().then(function (dups) {
           if (dups.length && estado.tabla === "posts") return decir("Ya hay un post con esa dirección: cámbiala.", true);
+          if (dups.length && estado.tabla === "notas") return decir("Ya tienes una nota en esa ficha: ábrela desde el aviso de arriba.", true);
           if (dups.length && !confirm("Ya existe «" + datos[colUnica] + "» en " + def.nombre.toLowerCase() + ". ¿Guardar de todos modos?")) {
             return decir("No se guardó: ya existe.", true);
           }
@@ -445,7 +487,7 @@
           estado.actual = r.data;
           estado.sucio = false;
           pintarLista();
-          decir(estado.tabla === "sugerencias" ? "Guardado." : "Guardado. Se verá en el jardín en la próxima publicación.");
+          decir(estado.tabla === "sugerencias" ? "Guardado." : estado.tabla === "notas" ? "Guardado. Ya se ve en la ficha." : "Guardado. Se verá en el jardín en la próxima publicación.");
         }
       }
     }));
@@ -464,6 +506,9 @@
           });
         }
       }));
+    }
+    if (fila && estado.tabla === "notas" && fila.slug) {
+      acciones.appendChild(el("a", { class: "btn", href: BASE + "/" + fila.slug.split("/").map(encodeURIComponent).join("/"), target: "_blank", rel: "noopener", texto: "Ver ficha ↗" }));
     }
     if (fila && estado.tabla === "sugerencias" && fila.pagina) {
       var pag = fila.pagina === "index" ? "" : fila.pagina;
