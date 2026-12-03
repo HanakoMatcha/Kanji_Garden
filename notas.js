@@ -363,8 +363,45 @@
       return "[" + (texto || destino).replace(/[\[\]]/g, "") + "](" + href + ")";
     });
   }
+  // Citas y recuadros > [!tipo] Título, como los compila Quartz (blockquote.callout[data-callout]),
+  // para que cuaderno.css les ponga su cinta washi o su nota adhesiva también en la vista en vivo.
+  // El \u200b evita que marked lea la marca como bloque HTML (se tragaría la línea siguiente).
+  function marcarRecuadros(md) {
+    return String(md || "").split(/(^```[^\n]*\n[\s\S]*?^```[ \t]*$)/m).map(function (parte, i) {
+      return i % 2 ? parte : parte
+        .replace(/^(>\s*)\[!([\w-]+)\][+-]?[ \t]*(.*)$/gm, function (_, pre, tipo, t) {
+          return pre + '\u200b<span data-recuadro="' + escHtml(tipo.toLowerCase()) + '" data-titulo="' + escHtml(t || tipo) + '"></span>';
+        })
+        .replace(/==([^=\n]+)==/g, "<mark>$1</mark>");
+    }).join("");
+  }
+  function decorarRecuadros(raiz) {
+    raiz.querySelectorAll("span[data-recuadro]").forEach(function (m) {
+      var bq = m.closest("blockquote");
+      var tipo = m.getAttribute("data-recuadro"), titulo = m.getAttribute("data-titulo");
+      var ant = m.previousSibling, sig = m.nextSibling;
+      if (ant && ant.nodeType === 3) ant.textContent = ant.textContent.replace(/\u200b$/, "");
+      m.remove();
+      if (sig && sig.nodeType === 3) sig.textContent = sig.textContent.replace(/^\s+/, "");
+      else if (sig && sig.nodeName === "BR") sig.remove();
+      if (!bq || bq.classList.contains("callout")) return;
+      bq.classList.add("callout", tipo);
+      bq.setAttribute("data-callout", tipo);
+      var contenido = document.createElement("div");
+      contenido.className = "callout-content";
+      while (bq.firstChild) contenido.appendChild(bq.firstChild);
+      var p0 = contenido.firstElementChild;
+      if (p0 && p0.tagName === "P" && !p0.textContent.trim() && !p0.querySelector("img")) p0.remove();
+      var cab = document.createElement("div");
+      cab.className = "callout-title";
+      cab.innerHTML = '<div class="callout-icon"></div><div class="callout-title-inner"><p></p></div>';
+      cab.querySelector("p").textContent = titulo;
+      bq.appendChild(cab);
+      bq.appendChild(contenido);
+    });
+  }
   function htmlPost(p) {
-    var cuerpo = window.DOMPurify.sanitize(window.marked.parse(wikilinks(p.texto)), { ADD_ATTR: ["target"] });
+    var cuerpo = window.DOMPurify.sanitize(window.marked.parse(marcarRecuadros(wikilinks(p.texto))), { ADD_ATTR: ["target"] });
     return '<p class="blog-fecha">' + escHtml(fechaLarga(p.fecha)) + "</p>" +
       (p.resumen ? '<p class="blog-resumen">' + escHtml(p.resumen) + "</p>" : "") +
       cuerpo +
@@ -408,6 +445,7 @@
         return cargarMarkdown().then(function () {
           if (mio !== turnoBlog) return;
           art.innerHTML = htmlPost(p);
+          decorarRecuadros(art);
           var h1 = document.querySelector("h1.article-title");
           if (h1) h1.textContent = p.titulo || p.slug;
           else art.insertAdjacentHTML("afterbegin", '<h1 class="article-title">' + escHtml(p.titulo || p.slug) + "</h1>");
@@ -556,8 +594,37 @@
     ".blog-resumen{font-size:1.1rem;color:var(--darkgray);border-left:3px solid var(--secondary);padding-left:12px}" +
     ".kg-blog-lista li{margin:.6rem 0}" +
     ".kg-sugerir-pie{font-size:.85rem;margin:.4rem 0 0}" +
-    ".fuente-glifo{font-size:.8rem;color:var(--gray)}";
+    ".fuente-glifo{font-size:.8rem;color:var(--gray)}" +
+    ".kg-azar-pie{margin:2rem 0 1rem;text-align:center}" +
+    ".kg-azar{font:inherit;font-size:.95rem;padding:.45rem .95rem;border:1px solid var(--secondary);border-radius:999px;background:transparent;color:var(--secondary);cursor:pointer;transition:background .15s,color .15s}" +
+    ".kg-azar:hover{background:var(--secondary);color:var(--light)}.kg-azar:disabled{opacity:.6;cursor:wait}" +
+    ":root[saved-theme=dark] .kg-azar{box-shadow:0 0 10px color-mix(in srgb,var(--secondary) 45%,transparent)}";
   document.head.appendChild(css);
+
+  // ------------------------------------------------------------- blog: un texto al azar
+  // En el índice del blog y al final de cada post: botón que abre otro post publicado al azar.
+  function azarBlog() {
+    var ruta = rutaBlog();
+    if (!ruta || document.querySelector(".kg-azar-pie")) return;
+    var ancla = ruta.indice ? document.querySelector(".kg-blog-lista") : articulo();
+    if (!ancla) return;
+    var caja = el("div", { class: "kg-azar-pie" });
+    var boton = el("button", { type: "button", class: "kg-azar", title: "Abre un texto del blog al azar",
+      texto: ruta.indice ? "🎲 Llévame a un texto al azar" : "🎲 Llévame a otro texto al azar" });
+    boton.addEventListener("click", function () {
+      boton.disabled = true;
+      sb.from("posts").select("slug").eq("publicado", true).then(function (r) {
+        boton.disabled = false;
+        var otros = (r.data || []).filter(function (p) { return p.slug !== ruta.post; });
+        if (!otros.length) return;
+        var url = BASE + "/blog/" + otros[Math.floor(Math.random() * otros.length)].slug;
+        if (typeof window.spaNavigate === "function") window.spaNavigate(new URL(url, location.href));
+        else location.href = url;
+      });
+    });
+    caja.appendChild(boton);
+    ancla.insertAdjacentElement("afterend", caja);
+  }
 
   // ------------------------------------------------------------- arranque
   function alNavegar() {
@@ -566,6 +633,7 @@
     panelPagina();
     corazones();
     blogVivo();
+    azarBlog();
     enlacePie();
   }
 

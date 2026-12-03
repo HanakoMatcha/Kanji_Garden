@@ -42,7 +42,7 @@ jobs:
           huella=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
             -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}' \
             | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -797,6 +797,9 @@ jobs:
           }
           EOF
 
+      - name: Colores del editor y estética de cuaderno en el blog (citas con cinta washi, notas adhesivas)
+        run: cat formato.css cuaderno.css >> quartz/styles/custom.scss
+
       - name: Desactivar Explorer y Popovers globalmente
         run: |
           sed -i 's/enablePopovers: true/enablePopovers: false/g' quartz.config.ts || true
@@ -831,6 +834,7 @@ jobs:
           # Editor de las tablas de Supabase (solo admins): /editor/
           mkdir -p public/editor
           cp editor.html public/editor/index.html
+          cp herramientas_md.js formato.css cuaderno.css public/editor/
           # Datos del jardín para enlazar kanji, componentes, vocabulario y gramática.
           if [ -f analizador_datos.json ]; then
             cp analizador_datos.json public/static/analizador.json

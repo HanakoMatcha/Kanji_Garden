@@ -91,6 +91,9 @@
   textarea[rows="18"] { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: .9rem; }
   .aviso { border: 1px solid var(--lightgray); border-radius: 12px; padding: 20px; margin: 2rem 0; }
 </style>
+<!-- Colores y estética de cuaderno del blog (los mismos que el sitio): para la vista previa. -->
+<link rel="stylesheet" href="formato.css">
+<link rel="stylesheet" href="cuaderno.css">
 </head>
 <body>
 <header>
@@ -106,6 +109,9 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="herramientas_md.js"></script>
 <script>
 (function () {
   var SUPABASE_URL = "https://hkobulaglbllhosujlqz.supabase.co";
@@ -146,7 +152,7 @@
       },
       ayudas: {
         slug: "Solo minúsculas, números y guiones. Será …/blog/esta-direccion. Se rellena sola a partir del título.",
-        texto: "Markdown: ## Subtítulo, **negrita**, *cursiva*, - listas. Enlaza fichas con [[kanji/日|日]] o [[vocab/電車|電車]].",
+        texto: "Usa la barra de arriba (◧ para ver cómo queda mientras escribes). Enlaza fichas con [[kanji/日|日]] o [[vocab/電車|電車]].",
         publicado: "Si no está marcado es un borrador: no aparece en la web."
       },
       tipos: { fecha: "fecha", texto: "md", publicado: "bool" },
@@ -303,6 +309,7 @@
 
   // ------------------------------------------------------------- ficha de edición
   function abrir(fila) {
+    document.body.classList.remove("modo-vivo"); // la vista en vivo solo es del texto del blog
     estado.actual = fila;
     estado.sucio = false;
     ficha.oninput = ficha.onchange = function () { estado.sucio = true; };
@@ -369,19 +376,15 @@
     }
     // Blog: la dirección se rellena sola a partir del título mientras esté vacía.
     if (estado.tabla === "posts") {
-      // Botón para subir imágenes encima del texto.
-      var archivo = el("input", { type: "file", accept: "image/*", hidden: "" });
-      var estadoImg = el("span", { class: "estado" });
-      var btnImg = el("button", { type: "button", class: "btn", texto: "📷 Subir imagen", onclick: function () { archivo.click(); } });
-      archivo.addEventListener("change", function () {
-        var f = archivo.files && archivo.files[0];
-        archivo.value = "";
-        if (!f) return;
-        btnImg.disabled = true;
-        subirImagen(f, campos.slug.value.trim() || aSlug(campos.titulo.value), campos.texto, estadoImg)
-          .then(function () { btnImg.disabled = false; });
-      });
-      campos.texto.parentNode.insertBefore(el("div", { class: "barra-img" }, [btnImg, archivo, estadoImg]), campos.texto);
+      // Barra de formato (la misma del editor de Vorágine): cintas, recuadros, colores,
+      // imágenes y vista en vivo lado a lado. Ver herramientas_md.js.
+      if (window.HerramientasMD) {
+        HerramientasMD.montar(campos.texto, {
+          subirImagen: function (f, area, aviso) {
+            return subirImagen(f, campos.slug.value.trim() || aSlug(campos.titulo.value), area, aviso);
+          }
+        });
+      }
       campos.titulo.addEventListener("blur", function () {
         if (!campos.slug.value.trim() && campos.titulo.value.trim()) {
           campos.slug.value = aSlug(campos.titulo.value);

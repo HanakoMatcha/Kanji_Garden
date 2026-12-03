@@ -1,0 +1,59 @@
+/* Formato extra del editor de Vorágine: resaltados, letra y subrayado de colores,
+   texto centrado. Modo claro: pasteles. Modo oscuro: neones.
+   Copia del de Vorágine Literaria. deploy.yml lo añade a custom.scss y lo copia junto al editor;
+   el ==resaltado== sin clase solo cambia en el blog. */
+:root {
+  --hl-amarillo: #fff3a3; --tx-amarillo: #b08900;
+  --hl-naranja: #ffd9b3; --tx-naranja: #d47a1f;
+  --hl-rojo: #ffc9c9; --tx-rojo: #d9534f;
+  --hl-rosa: #ffd0ea; --tx-rosa: #d6589c;
+  --hl-morado: #e4d6ff; --tx-morado: #8f62d9;
+  --hl-azul: #cfe0ff; --tx-azul: #4f7fe0;
+  --hl-turquesa: #c8f1f5; --tx-turquesa: #2a9fae;
+  --hl-verde: #cdf5d3; --tx-verde: #3f9d57;
+  --hl-texto: inherit; --hl-brillo: none;
+}
+:root[saved-theme="dark"], :root[data-theme="dark"] {
+  --hl-amarillo: #f5ff3b; --tx-amarillo: #f5ff3b;
+  --hl-naranja: #ff9a1f; --tx-naranja: #ffab40;
+  --hl-rojo: #ff3b3b; --tx-rojo: #ff5c5c;
+  --hl-rosa: #ff2fd0; --tx-rosa: #ff5be0;
+  --hl-morado: #b44dff; --tx-morado: #c77dff;
+  --hl-azul: #3d7bff; --tx-azul: #6b9bff;
+  --hl-turquesa: #00f0ff; --tx-turquesa: #2ff6ff;
+  --hl-verde: #39ff14; --tx-verde: #5dff3b;
+  --hl-texto: #120d18; --hl-brillo: 0 0 8px;
+}
+/* ==resaltado== sin color = amarillo */
+:is(body[data-slug^="blog/"], .vista) mark:not([class]) { background: var(--hl-amarillo) !important; color: var(--hl-texto) !important; padding: 0 .15em; border-radius: 3px; }
+mark[class^="hl-"] { color: var(--hl-texto) !important; padding: 0 .15em; border-radius: 3px; }
+mark.hl-amarillo { background: var(--hl-amarillo) !important; }
+mark.hl-naranja { background: var(--hl-naranja) !important; }
+mark.hl-rojo { background: var(--hl-rojo) !important; }
+mark.hl-rosa { background: var(--hl-rosa) !important; }
+mark.hl-morado { background: var(--hl-morado) !important; }
+mark.hl-azul { background: var(--hl-azul) !important; }
+mark.hl-turquesa { background: var(--hl-turquesa) !important; }
+mark.hl-verde { background: var(--hl-verde) !important; }
+:root[saved-theme="dark"] mark[class^="hl-"], :root[data-theme="dark"] mark[class^="hl-"],
+:root[saved-theme="dark"] :is(body[data-slug^="blog/"], .vista) mark:not([class]), :root[data-theme="dark"] :is(body[data-slug^="blog/"], .vista) mark:not([class]) { box-shadow: 0 0 8px rgba(255,255,255,.18); }
+.tx-amarillo { color: var(--tx-amarillo) !important; }
+.tx-naranja { color: var(--tx-naranja) !important; }
+.tx-rojo { color: var(--tx-rojo) !important; }
+.tx-rosa { color: var(--tx-rosa) !important; }
+.tx-morado { color: var(--tx-morado) !important; }
+.tx-azul { color: var(--tx-azul) !important; }
+.tx-turquesa { color: var(--tx-turquesa) !important; }
+.tx-verde { color: var(--tx-verde) !important; }
+:root[saved-theme="dark"] [class^="tx-"], :root[data-theme="dark"] [class^="tx-"] { text-shadow: 0 0 6px currentColor; }
+u[class^="sub-"] { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+u.sub-amarillo { text-decoration-color: var(--tx-amarillo); }
+u.sub-naranja { text-decoration-color: var(--tx-naranja); }
+u.sub-rojo { text-decoration-color: var(--tx-rojo); }
+u.sub-rosa { text-decoration-color: var(--tx-rosa); }
+u.sub-morado { text-decoration-color: var(--tx-morado); }
+u.sub-azul { text-decoration-color: var(--tx-azul); }
+u.sub-turquesa { text-decoration-color: var(--tx-turquesa); }
+u.sub-verde { text-decoration-color: var(--tx-verde); }
+.centrado { text-align: center; }
+.centrado > * { text-align: center; }
