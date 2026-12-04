@@ -435,7 +435,7 @@
     if (esVocab) {
       var btnAuto = el("button", {
         type: "button", class: "btn", texto: "✨ Autocompletar",
-        title: "Rellena kana, traducciones y pinyin a partir de 日本語. Solo los campos vacíos: vacía uno para regenerarlo.",
+        title: "Rellena kana e inglés a partir de 日本語, y los demás idiomas a partir del inglés (si corriges el inglés, vacía los otros y vuelve a pulsar). Solo los campos vacíos.",
         onclick: function () {
           btnAuto.disabled = true;
           autocompletar(campos, decir).then(function () { btnAuto.disabled = false; });
@@ -706,8 +706,8 @@
 
   // Endpoint gratuito de Google Translate (el de GOOGLETRANSLATE en Sheets). dt=rm añade la
   // transliteración: con zh-CN da el pinyin con tonos.
-  function traducir(texto, idioma) {
-    var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=" + idioma +
+  function traducir(texto, idioma, origen) {
+    var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + (origen || "ja") + "&tl=" + idioma +
       "&dt=t&dt=rm&q=" + encodeURIComponent(texto);
     return fetch(url).then(function (r) {
       if (!r.ok) throw new Error("Google respondió " + r.status);
@@ -734,16 +734,26 @@
       tareas.push(leerKana(palabra).then(function (k) { campos["かな"].value = k; })
         .catch(function () { fallos.push("kana"); }));
     }
-    Object.keys(TRADUCCIONES).forEach(function (c) {
-      if (!vacio(c)) return;
-      tareas.push(traducir(palabra, TRADUCCIONES[c]).then(function (r) { campos[c].value = r.trad; })
-        .catch(function () { fallos.push(c); }));
-    });
-    if (vacio("Simplified Chinese") || vacio("Pinyin")) {
-      tareas.push(traducir(palabra, "zh-CN").then(function (r) {
-        if (vacio("Simplified Chinese")) campos["Simplified Chinese"].value = r.trad;
-        if (vacio("Pinyin")) campos["Pinyin"].value = r.rom;
-      }).catch(function () { fallos.push("chino/pinyin"); }));
+    // El inglés sale del japonés con Google Translate; los demás idiomas, del inglés. Si el inglés
+    // ya está escrito (por ejemplo, corregido a mano), se traduce a partir de ese.
+    var otros = Object.keys(TRADUCCIONES).filter(function (c) { return c !== "English" && vacio(c); });
+    var chino = vacio("Simplified Chinese") || vacio("Pinyin");
+    if (vacio("English") || otros.length || chino) {
+      var ingles = vacio("English")
+        ? traducir(palabra, "en", "ja").then(function (r) { campos["English"].value = r.trad; return r.trad; })
+        : Promise.resolve(campos["English"].value.trim());
+      tareas.push(ingles.then(function (en) {
+        if (!en) throw new Error("sin inglés");
+        var desdeIngles = otros.map(function (c) {
+          return traducir(en, TRADUCCIONES[c], "en").then(function (r) { campos[c].value = r.trad; })
+            .catch(function () { fallos.push(c); });
+        });
+        if (chino) desdeIngles.push(traducir(en, "zh-CN", "en").then(function (r) {
+          if (vacio("Simplified Chinese")) campos["Simplified Chinese"].value = r.trad;
+          if (vacio("Pinyin")) campos["Pinyin"].value = r.rom;
+        }).catch(function () { fallos.push("chino/pinyin"); }));
+        return Promise.all(desdeIngles);
+      }).catch(function () { fallos.push("English (y los idiomas que salen de él)"); }));
     }
     if (!tareas.length) { decir("No hay campos vacíos que rellenar. Vacía uno para regenerarlo."); return Promise.resolve(); }
     return Promise.all(tareas).then(function () {
