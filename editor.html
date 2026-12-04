@@ -35,6 +35,8 @@
   .volver:hover { color: var(--secondary); }
   .marca { font-weight: 700; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .marca span { color: var(--secondary); }
+  #publicar { white-space: nowrap; }
+  #publicar-estado { max-width: 34vw; text-align: right; }
   .quien { color: var(--gray); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 
   .pestanas { display: flex; gap: 6px; margin: 1.2rem 0 .8rem; flex-wrap: wrap; }
@@ -100,6 +102,8 @@
   <div class="envoltorio">
     <a class="volver" id="volver" href="/">← Jardín</a>
     <div class="marca">Kanji Garden · <span>Editor</span></div>
+    <span class="estado" id="publicar-estado"></span>
+    <button type="button" class="btn" id="publicar" hidden title="Compila el jardín ahora (tarda unos 10 minutos). Además sigue la compilación automática de cada noche.">🚀 Publicar ahora</button>
     <div class="quien" id="quien"></div>
   </div>
 </header>
@@ -256,10 +260,50 @@
     });
     return sb.rpc("es_admin").then(function (a) {
       if (a.data !== true) return aviso("Esta página es solo para administradoras del jardín.", true);
+      activarPublicar();
       pintar();
       buscar();
     });
   });
+
+  // «Publicar ahora»: Supabase pide a GitHub que compile el jardín (ver publicar.sql en el
+  // repositorio de Vorágine: la misma función sirve para los dos sitios).
+  function activarPublicar() {
+    var boton = document.getElementById("publicar");
+    var txt = document.getElementById("publicar-estado");
+    boton.hidden = false;
+    function decir(t, mal) { txt.textContent = t; txt.className = "estado" + (mal ? " mal" : ""); }
+    boton.onclick = function () {
+      if (estado.sucio && !confirm("Tienes cambios sin guardar: no entrarán en esta publicación. ¿Publicar de todos modos?")) return;
+      boton.disabled = true;
+      decir("Pidiendo la compilación…");
+      sb.rpc("publicar_ahora", { sitio: "kanji" }).then(function (r) {
+        if (r.error) throw new Error(r.error.message);
+        var pid = r.data, intentos = 0;
+        (function comprobar() {
+          setTimeout(function () {
+            sb.rpc("estado_publicacion", { pid: pid }).then(function (e) {
+              var fila = e.data && e.data[0];
+              if (!fila || fila.codigo == null) {
+                if (++intentos < 8) return comprobar();
+                decir("Enviado; GitHub aún no contesta. Revisa en unos minutos.");
+              } else if (fila.codigo === 204) {
+                decir("✓ Compilando. En unos 10 minutos estará publicado.");
+              } else {
+                decir("GitHub respondió " + fila.codigo + ": " + String(fila.detalle || "").slice(0, 160), true);
+                boton.disabled = false;
+                return;
+              }
+              setTimeout(function () { boton.disabled = false; }, 600000); // evita lanzar varias seguidas
+            });
+          }, 1500);
+        })();
+      }).catch(function (err) {
+        decir("No se pudo: " + err.message, true);
+        boton.disabled = false;
+      });
+    };
+  }
 
   // ------------------------------------------------------------- interfaz
   var lista, info, ficha, entrada;
