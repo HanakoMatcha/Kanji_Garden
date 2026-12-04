@@ -435,7 +435,7 @@
     if (esVocab) {
       var btnAuto = el("button", {
         type: "button", class: "btn", texto: "✨ Autocompletar",
-        title: "Rellena kana e inglés a partir de 日本語, y los demás idiomas a partir del inglés (si corriges el inglés, vacía los otros y vuelve a pulsar). Solo los campos vacíos.",
+        title: "Rellena kana, inglés y chino a partir de 日本語, y español, francés y alemán a partir del inglés (si corriges el inglés, vacía esos y vuelve a pulsar). Solo los campos vacíos.",
         onclick: function () {
           btnAuto.disabled = true;
           autocompletar(campos, decir).then(function () { btnAuto.disabled = false; });
@@ -734,25 +734,30 @@
       tareas.push(leerKana(palabra).then(function (k) { campos["かな"].value = k; })
         .catch(function () { fallos.push("kana"); }));
     }
-    // El inglés sale del japonés con Google Translate; los demás idiomas, del inglés. Si el inglés
-    // ya está escrito (por ejemplo, corregido a mano), se traduce a partir de ese.
-    var otros = Object.keys(TRADUCCIONES).filter(function (c) { return c !== "English" && vacio(c); });
-    var chino = vacio("Simplified Chinese") || vacio("Pinyin");
-    if (vacio("English") || otros.length || chino) {
+    // El chino (tradicional, simplificado y pinyin) sale directo del japonés, porque comparten
+    // caracteres. El inglés también sale del japonés, y el español, francés y alemán, del inglés.
+    // Si el inglés ya está escrito (por ejemplo, corregido a mano), se traduce a partir de ese.
+    if (vacio("Traditional Chinese")) {
+      tareas.push(traducir(palabra, "zh-TW", "ja").then(function (r) { campos["Traditional Chinese"].value = r.trad; })
+        .catch(function () { fallos.push("Traditional Chinese"); }));
+    }
+    if (vacio("Simplified Chinese") || vacio("Pinyin")) {
+      tareas.push(traducir(palabra, "zh-CN", "ja").then(function (r) {
+        if (vacio("Simplified Chinese")) campos["Simplified Chinese"].value = r.trad;
+        if (vacio("Pinyin")) campos["Pinyin"].value = r.rom;
+      }).catch(function () { fallos.push("chino/pinyin"); }));
+    }
+    var otros = ["Español", "Français", "Deutsche"].filter(vacio);
+    if (vacio("English") || otros.length) {
       var ingles = vacio("English")
         ? traducir(palabra, "en", "ja").then(function (r) { campos["English"].value = r.trad; return r.trad; })
         : Promise.resolve(campos["English"].value.trim());
       tareas.push(ingles.then(function (en) {
         if (!en) throw new Error("sin inglés");
-        var desdeIngles = otros.map(function (c) {
+        return Promise.all(otros.map(function (c) {
           return traducir(en, TRADUCCIONES[c], "en").then(function (r) { campos[c].value = r.trad; })
             .catch(function () { fallos.push(c); });
-        });
-        if (chino) desdeIngles.push(traducir(en, "zh-CN", "en").then(function (r) {
-          if (vacio("Simplified Chinese")) campos["Simplified Chinese"].value = r.trad;
-          if (vacio("Pinyin")) campos["Pinyin"].value = r.rom;
-        }).catch(function () { fallos.push("chino/pinyin"); }));
-        return Promise.all(desdeIngles);
+        }));
       }).catch(function () { fallos.push("English (y los idiomas que salen de él)"); }));
     }
     if (!tareas.length) { decir("No hay campos vacíos que rellenar. Vacía uno para regenerarlo."); return Promise.resolve(); }
