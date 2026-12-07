@@ -750,7 +750,7 @@
 
   // Endpoint gratuito de Google Translate (el de GOOGLETRANSLATE en Sheets). dt=rm añade la
   // transliteración: con zh-CN da el pinyin con tonos.
-  function traducir(texto, idioma, origen) {
+  function traducirGoogle(texto, idioma, origen) {
     var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + (origen || "ja") + "&tl=" + idioma +
       "&dt=t&dt=rm&q=" + encodeURIComponent(texto);
     return fetch(url).then(function (r) {
@@ -763,7 +763,31 @@
         if (p[0] != null) trad += p[0];
         else if (p[2]) rom += p[2];
       });
+      if (!trad.trim()) throw new Error("Google no devolvió traducción");
       return { trad: trad.trim(), rom: rom.trim() };
+    });
+  }
+  // Respaldo cuando Google no contesta (le pasa al endpoint gratuito si recibe muchas peticiones
+  // seguidas: bloquea un rato). MyMemory es gratuito y sin clave; no da pinyin.
+  function traducirMyMemory(texto, idioma, origen) {
+    var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(texto) + "&langpair=" + (origen || "ja") + "|" + idioma;
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error("MyMemory respondió " + r.status);
+      return r.json();
+    }).then(function (d) {
+      var t = d && d.responseData && d.responseData.translatedText;
+      if (!t || Number(d.responseStatus) !== 200 || /MYMEMORY WARNING/i.test(t)) throw new Error("MyMemory: " + ((d && d.responseDetails) || "sin traducción"));
+      usoRespaldo = true;
+      return { trad: String(t).trim(), rom: "" };
+    });
+  }
+  var motivoGoogle = "", usoRespaldo = false;
+  function traducir(texto, idioma, origen) {
+    return traducirGoogle(texto, idioma, origen).catch(function (e) {
+      motivoGoogle = e instanceof TypeError
+        ? "Google Translate no contestó (suele ser un bloqueo temporal por muchas peticiones)"
+        : "Google Translate falló (" + ((e && e.message) || "error") + ")";
+      return traducirMyMemory(texto, idioma, origen);
     });
   }
 
@@ -772,6 +796,7 @@
     if (!palabra) { decir("Escribe primero la palabra en 日本語.", true); return Promise.resolve(); }
     var vacio = function (c) { return !campos[c].value.trim(); };
     var tareas = [], fallos = [];
+    motivoGoogle = ""; usoRespaldo = false;
     decir("Autocompletando…");
 
     if (vacio("かな")) {
@@ -807,8 +832,9 @@
     if (!tareas.length) { decir("No hay campos vacíos que rellenar. Vacía uno para regenerarlo."); return Promise.resolve(); }
     return Promise.all(tareas).then(function () {
       estado.sucio = true;
-      if (fallos.length) decir("Hecho, salvo: " + fallos.join(", ") + ". Revisa y pulsa Guardar.", true);
-      else decir("Revisa los campos y pulsa Guardar.");
+      var nota = motivoGoogle ? " " + motivoGoogle + (usoRespaldo ? "; se usó el traductor de respaldo (MyMemory), revisa con cuidado" + (vacio("Pinyin") ? " y el pinyin quedó vacío" : "") : "") + "." : "";
+      if (fallos.length) decir("Hecho, salvo: " + fallos.join(", ") + "." + nota + " Revisa y pulsa Guardar.", true);
+      else decir("Revisa los campos y pulsa Guardar." + nota, !!motivoGoogle);
     });
   }
 })();
