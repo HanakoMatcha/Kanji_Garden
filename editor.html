@@ -781,7 +781,23 @@
       return { trad: String(t).trim(), rom: "" };
     });
   }
-  var motivoGoogle = "", usoRespaldo = false;
+  // Respaldo del pinyin: la librería pinyin-pro (MIT), solo se carga si hace falta.
+  var PINYIN_PRO = "https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js", libPinyin = null;
+  function aPinyin(chino) {
+    if (!libPinyin) {
+      libPinyin = new Promise(function (ok, mal) {
+        if (window.pinyinPro) return ok(window.pinyinPro);
+        var s = document.createElement("script");
+        s.src = PINYIN_PRO;
+        s.onload = function () { window.pinyinPro ? ok(window.pinyinPro) : mal(new Error("pinyin-pro no cargó")); };
+        s.onerror = function () { mal(new Error("no se pudo cargar pinyin-pro")); };
+        document.head.appendChild(s);
+      });
+      libPinyin.catch(function () { libPinyin = null; });
+    }
+    return libPinyin.then(function (lib) { return lib.pinyin(chino, { toneType: "symbol" }); });
+  }
+  var motivoGoogle = "", usoRespaldo = false, pinyinRespaldo = false;
   function traducir(texto, idioma, origen) {
     return traducirGoogle(texto, idioma, origen).catch(function (e) {
       motivoGoogle = e instanceof TypeError
@@ -796,7 +812,7 @@
     if (!palabra) { decir("Escribe primero la palabra en 日本語.", true); return Promise.resolve(); }
     var vacio = function (c) { return !campos[c].value.trim(); };
     var tareas = [], fallos = [];
-    motivoGoogle = ""; usoRespaldo = false;
+    motivoGoogle = ""; usoRespaldo = false; pinyinRespaldo = false;
     decir("Autocompletando…");
 
     if (vacio("かな")) {
@@ -831,8 +847,16 @@
     }
     if (!tareas.length) { decir("No hay campos vacíos que rellenar. Vacía uno para regenerarlo."); return Promise.resolve(); }
     return Promise.all(tareas).then(function () {
+      // Si Google no dio el pinyin (p. ej. se usó MyMemory), se saca del chino simplificado.
+      if (!vacio("Simplified Chinese") && vacio("Pinyin")) {
+        return aPinyin(campos["Simplified Chinese"].value.trim()).then(function (py) {
+          campos["Pinyin"].value = py;
+          pinyinRespaldo = true;
+        }).catch(function () { fallos.push("pinyin"); });
+      }
+    }).then(function () {
       estado.sucio = true;
-      var nota = motivoGoogle ? " " + motivoGoogle + (usoRespaldo ? "; se usó el traductor de respaldo (MyMemory), revisa con cuidado" + (vacio("Pinyin") ? " y el pinyin quedó vacío" : "") : "") + "." : "";
+      var nota = motivoGoogle ? " " + motivoGoogle + (usoRespaldo ? "; se usó el traductor de respaldo (MyMemory), revisa con cuidado" + (pinyinRespaldo ? "; el pinyin salió de pinyin-pro" : vacio("Pinyin") ? " y el pinyin quedó vacío" : "") : "") + "." : "";
       if (fallos.length) decir("Hecho, salvo: " + fallos.join(", ") + "." + nota + " Revisa y pulsa Guardar.", true);
       else decir("Revisa los campos y pulsa Guardar." + nota, !!motivoGoogle);
     });
