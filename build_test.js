@@ -777,6 +777,15 @@ async function main() {
 
   // Kanji con ficha propia: el texto de «Origen del glifo» enlaza a ellos.
   const kanjiConFicha = new Set(kanjiRecords.map((r) => getValor(r, ["Kanji", "Character"])).filter(Boolean));
+  // Enlace a la ficha de un kanji. Si no tiene ficha, enlaza a Wiktionary (así no aparece
+  // un nodo fantasma en el graph) y lo apunta para el informe del final del build.
+  const kanjiSinFicha = new Map();
+  const enlaceKanji = (c, desde) => {
+    if (kanjiConFicha.has(c)) return `[[kanji/${nombreSeguro(c)}|${c}]]`;
+    if (!kanjiSinFicha.has(c)) kanjiSinFicha.set(c, new Set());
+    kanjiSinFicha.get(c).add(desde);
+    return `[${c}](https://en.wiktionary.org/wiki/${encodeURIComponent(c)})`;
+  };
   const formatearGlifo = (texto, propio) =>
     texto
       .split("\n")
@@ -885,7 +894,7 @@ async function main() {
       : "Ninguno";
 
     const kyujitaiLink = kyujitaiAntiguo
-      ? `[[kanji/${nombreSeguro(kyujitaiAntiguo)}|${kyujitaiAntiguo}]]`
+      ? enlaceKanji(kyujitaiAntiguo, `${kanji} (kyūjitai)`)
       : "—";
 
     const md = `---
@@ -1029,7 +1038,7 @@ ${seccionImagenes(comp)}`;
 
     const kanjis = extraerKanjis(palabra);
     const kanjiLinks = kanjis.length > 0
-      ? kanjis.map((k) => `[[kanji/${nombreSeguro(k)}|${k}]]`).join(", ")
+      ? kanjis.map((k) => enlaceKanji(k, `${palabra} (vocabulario)`)).join(", ")
       : "Kana puro";
 
     const lineasTraducciones = [
@@ -1439,6 +1448,10 @@ ${["n5", "n4", "n3", "n2", "n1"]
   escribirSiCambio(DATOS_ANALIZADOR, JSON.stringify(datosAnalizador));
   console.log(`Datos del analizador: ${Object.keys(datosAnalizador.k).length} kanjis, ${Object.keys(datosAnalizador.v).length} palabras, ${datosAnalizador.g.length} puntos gramaticales`);
 
+  if (kanjiSinFicha.size) {
+    console.log(`Kanji enlazados sin ficha (${kanjiSinFicha.size}), enlazan a Wiktionary:`);
+    for (const [c, desde] of kanjiSinFicha) console.log(`  ${c} ← ${Array.from(desde).join(", ")}`);
+  }
   console.log("Compilación finalizada.");
 }
 
