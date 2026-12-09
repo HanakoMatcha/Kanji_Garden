@@ -823,11 +823,11 @@ async function main() {
   const formaNuevaDe = new Map();
   kanjiRecords.forEach((r) => {
     const nuevo = getValor(r, ["Kanji", "Character"]);
-    const antiguo = getValor(r, ["Kyujitai (Kanji Antiguo)", "Kyujitai"]);
     const glifo = getValor(r, ["Glyph origin (Wikt)"]);
-    if (nuevo && antiguo && antiguo !== nuevo && glifo && !formaNuevaDe.has(antiguo)) {
-      formaNuevaDe.set(antiguo, { kanji: nuevo, glifo });
-    }
+    if (!nuevo || !glifo) return;
+    extraerKanjis(getValor(r, ["Kyujitai (Kanji Antiguo)", "Kyujitai"])).forEach((antiguo) => {
+      if (antiguo !== nuevo && !formaNuevaDe.has(antiguo)) formaNuevaDe.set(antiguo, { kanji: nuevo, glifo });
+    });
   });
 
   kanjiRecords.forEach((row) => {
@@ -913,8 +913,10 @@ async function main() {
       ? comps.map((c) => `[[componentes/${nombreSeguro(c)}|${c}]]`).join(", ")
       : "Ninguno";
 
-    const kyujitaiLink = kyujitaiAntiguo
-      ? enlaceKanji(kyujitaiAntiguo, `${kanji} (kyūjitai)`)
+    // El campo puede traer varias formas, a veces con el propio kanji (千韆): cada una va aparte.
+    const formasAntiguas = extraerKanjis(kyujitaiAntiguo).filter((c) => c !== kanji);
+    const kyujitaiLink = formasAntiguas.length
+      ? formasAntiguas.map((c) => enlaceKanji(c, `${kanji} (kyūjitai)`)).join(", ")
       : "—";
 
     const md = `---

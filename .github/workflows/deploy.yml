@@ -1037,6 +1037,9 @@ jobs:
       - name: Publicar en GitHub Pages
         id: despliegue
         uses: actions/deploy-pages@v4
+        with:
+          # El sitio pesa ~650 MB: GitHub Pages a veces tarda más de los 10 min por defecto.
+          timeout: 1800000
 
       - name: Crear marca de publicación
         run: echo ok > .marca-publicado
