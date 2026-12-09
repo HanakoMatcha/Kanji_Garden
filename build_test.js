@@ -789,7 +789,7 @@ async function main() {
       })
       .join("\n");
 
-  // Un kyūjitai hereda el «Origen del glifo» de su forma nueva: la fila del kanji nuevo
+  // Un kyūjitai sin «Origen del glifo» lo hereda de su forma nueva: la fila del kanji nuevo
   // apunta a él en «Kyujitai (Kanji Antiguo)» (p. ej. 胤 → 𦙍).
   const formaNuevaDe = new Map();
   kanjiRecords.forEach((r) => {
@@ -813,10 +813,12 @@ async function main() {
     const etimologiaRaw = getValor(row, ["Etimología", "Etimologia", "Etymology"]);
     const etimologia = limpiarEtimologiaWiktionary(etimologiaRaw);
     const esKyujitai = esVerdadero(getValor(row, ["Kyūjitai (旧字体)", "Kyujitai (旧字体)", "Kyujitai"]));
-    const formaNueva = formaNuevaDe.get(kanji) || null;
-    const glifoWikt = formaNueva ? formaNueva.glifo : getValor(row, ["Glyph origin (Wikt)"]);
+    // Sin origen del glifo propio, un kyūjitai lo hereda de su forma nueva.
+    const glifoPropio = getValor(row, ["Glyph origin (Wikt)"]);
+    const formaNueva = glifoPropio ? null : formaNuevaDe.get(kanji) || null;
+    const glifoWikt = formaNueva ? formaNueva.glifo : glifoPropio;
     const notaHerencia = formaNueva
-      ? `*Tomado de su forma nueva, [[kanji/${nombreSeguro(formaNueva.kanji)}|${formaNueva.kanji}]].*\n\n`
+      ? `*Origen del glifo heredado de [[kanji/${nombreSeguro(formaNueva.kanji)}|${formaNueva.kanji}]].*\n\n`
       : "";
     const esHyougaiji = esVerdadero(getValor(row, ["Hyōgaiji (表外字)", "Hyougaiji (表外字)", "Hyogaiji", "Hyougaiji"]));
     const esJoyo = esVerdadero(getValor(row, ["Jōyō Kanji (常用漢字)", "Joyo Kanji (常用漢字)", "Joyo", "Jōyō"]));
