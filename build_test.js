@@ -780,8 +780,24 @@ async function main() {
   // Enlace a la ficha de un kanji. Si no tiene ficha, enlaza a Wiktionary (así no aparece
   // un nodo fantasma en el graph) y lo apunta para el informe del final del build.
   const kanjiSinFicha = new Map();
+  // Fichas sin significado: existen pero aún están por hacer. Se listan igual en el informe.
+  const kanjiPorHacer = new Set(
+    kanjiRecords
+      .filter((r) => !getValor(r, ["Significado", "Meaning"]))
+      .map((r) => getValor(r, ["Kanji", "Character"]))
+      .filter(Boolean)
+  );
+  const enlacesAPorHacer = new Map();
+  const apuntarPorHacer = (c, desde) => {
+    if (!kanjiPorHacer.has(c)) return;
+    if (!enlacesAPorHacer.has(c)) enlacesAPorHacer.set(c, new Set());
+    enlacesAPorHacer.get(c).add(desde);
+  };
   const enlaceKanji = (c, desde) => {
-    if (kanjiConFicha.has(c)) return `[[kanji/${nombreSeguro(c)}|${c}]]`;
+    if (kanjiConFicha.has(c)) {
+      apuntarPorHacer(c, desde);
+      return `[[kanji/${nombreSeguro(c)}|${c}]]`;
+    }
     if (!kanjiSinFicha.has(c)) kanjiSinFicha.set(c, new Set());
     kanjiSinFicha.get(c).add(desde);
     return `[${c}](https://en.wiktionary.org/wiki/${encodeURIComponent(c)})`;
@@ -793,7 +809,11 @@ async function main() {
         const lista = /^- /.test(linea);
         const cuerpo = (lista ? linea.slice(2) : linea)
           .replace(/([\\`*_\[\]<>|~#=$])/g, "\\$1")
-          .replace(/\p{Script=Han}/gu, (c) => (c !== propio && kanjiConFicha.has(c) ? `[[kanji/${nombreSeguro(c)}|${c}]]` : c));
+          .replace(/\p{Script=Han}/gu, (c) => {
+            if (c === propio || !kanjiConFicha.has(c)) return c;
+            apuntarPorHacer(c, `${propio} (origen del glifo)`);
+            return `[[kanji/${nombreSeguro(c)}|${c}]]`;
+          });
         return (lista ? "- " : "") + cuerpo;
       })
       .join("\n");
@@ -1451,6 +1471,10 @@ ${["n5", "n4", "n3", "n2", "n1"]
   if (kanjiSinFicha.size) {
     console.log(`Kanji enlazados sin ficha (${kanjiSinFicha.size}), enlazan a Wiktionary:`);
     for (const [c, desde] of kanjiSinFicha) console.log(`  ${c} ← ${Array.from(desde).join(", ")}`);
+  }
+  if (enlacesAPorHacer.size) {
+    console.log(`Kanji enlazados cuya ficha no tiene significado (${enlacesAPorHacer.size}):`);
+    for (const [c, desde] of enlacesAPorHacer) console.log(`  ${c} ← ${Array.from(desde).join(", ")}`);
   }
   console.log("Compilación finalizada.");
 }
