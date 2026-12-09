@@ -789,6 +789,18 @@ async function main() {
       })
       .join("\n");
 
+  // Un kyūjitai hereda el «Origen del glifo» de su forma nueva: la fila del kanji nuevo
+  // apunta a él en «Kyujitai (Kanji Antiguo)» (p. ej. 胤 → 𦙍).
+  const formaNuevaDe = new Map();
+  kanjiRecords.forEach((r) => {
+    const nuevo = getValor(r, ["Kanji", "Character"]);
+    const antiguo = getValor(r, ["Kyujitai (Kanji Antiguo)", "Kyujitai"]);
+    const glifo = getValor(r, ["Glyph origin (Wikt)"]);
+    if (nuevo && antiguo && antiguo !== nuevo && glifo && !formaNuevaDe.has(antiguo)) {
+      formaNuevaDe.set(antiguo, { kanji: nuevo, glifo });
+    }
+  });
+
   kanjiRecords.forEach((row) => {
     const kanji = getValor(row, ["Kanji", "Character"]);
     if (!kanji) return;
@@ -800,8 +812,12 @@ async function main() {
     const kyujitaiAntiguo = getValor(row, ["Kyujitai (Kanji Antiguo)", "Kyujitai"]);
     const etimologiaRaw = getValor(row, ["Etimología", "Etimologia", "Etymology"]);
     const etimologia = limpiarEtimologiaWiktionary(etimologiaRaw);
-    const glifoWikt = getValor(row, ["Glyph origin (Wikt)"]);
     const esKyujitai = esVerdadero(getValor(row, ["Kyūjitai (旧字体)", "Kyujitai (旧字体)", "Kyujitai"]));
+    const formaNueva = formaNuevaDe.get(kanji) || null;
+    const glifoWikt = formaNueva ? formaNueva.glifo : getValor(row, ["Glyph origin (Wikt)"]);
+    const notaHerencia = formaNueva
+      ? `*Tomado de su forma nueva, [[kanji/${nombreSeguro(formaNueva.kanji)}|${formaNueva.kanji}]].*\n\n`
+      : "";
     const esHyougaiji = esVerdadero(getValor(row, ["Hyōgaiji (表外字)", "Hyougaiji (表外字)", "Hyogaiji", "Hyougaiji"]));
     const esJoyo = esVerdadero(getValor(row, ["Jōyō Kanji (常用漢字)", "Joyo Kanji (常用漢字)", "Joyo", "Jōyō"]));
     const esJinmeiyo = esVerdadero(getValor(row, ["Jinmeiyō Kanji (人名用漢字)", "Jinmeiyo Kanji (人名用漢字)", "Jinmeiyo", "Jinmeiyō"]));
@@ -901,7 +917,7 @@ ${glifoWikt ? `### Origen del glifo
 
 ${formatearGlifo(glifoWikt, kanji)}
 
-<p class="fuente-glifo">Fuente: Wiktionary, «Glyph origin» (CC BY-SA 4.0).</p>
+${notaHerencia}<p class="fuente-glifo">Fuente: Wiktionary, «Glyph origin» (CC BY-SA 4.0).</p>
 
 ### Etimología
 
