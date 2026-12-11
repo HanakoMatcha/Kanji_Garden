@@ -108,9 +108,38 @@ function yamlStr(s) {
 // Kanji en cualquier bloque CJK: Extensión A, bloque principal completo,
 // compatibilidad y Extensiones B–I (planos 2 y 3). Deja fuera 々, 〇 y los
 // radicales sueltos (⺀–⿕), que no tienen ficha propia.
+// Bloque de Unicode de un carácter (para la ficha). Rangos según Unicode 17.0.
+const COMPAT_UNIFICADOS = new Set([0xfa0e, 0xfa0f, 0xfa11, 0xfa13, 0xfa14, 0xfa1f, 0xfa21, 0xfa23, 0xfa24, 0xfa27, 0xfa28, 0xfa29]);
+const BLOQUES_UNICODE = [
+  [0x4e00, 0x9fff, "CJK Unified Ideographs (bloque base / URO)", "Plano 0 (BMP)"],
+  [0x3400, 0x4dbf, "Extensión A", "Plano 0 (BMP)"],
+  [0x20000, 0x2a6df, "Extensión B", "Plano 2 (SIP)"],
+  [0x2a700, 0x2b73f, "Extensión C", "Plano 2 (SIP)"],
+  [0x2b740, 0x2b81f, "Extensión D", "Plano 2 (SIP)"],
+  [0x2b820, 0x2ceaf, "Extensión E", "Plano 2 (SIP)"],
+  [0x2ceb0, 0x2ebef, "Extensión F", "Plano 2 (SIP)"],
+  [0x2ebf0, 0x2ee5f, "Extensión I", "Plano 2 (SIP)"],
+  [0x30000, 0x3134f, "Extensión G", "Plano 3 (TIP)"],
+  [0x31350, 0x323af, "Extensión H", "Plano 3 (TIP)"],
+  [0x323b0, 0x3347f, "Extensión J", "Plano 3 (TIP)"],
+  [0xf900, 0xfaff, "Ideogramas de compatibilidad", "Plano 0 (BMP)"],
+  [0x2f800, 0x2fa1f, "Suplemento de ideogramas de compatibilidad", "Plano 2 (SIP)"],
+  [0x2e80, 0x2eff, "Suplemento de radicales CJK", "Plano 0 (BMP)"],
+  [0x2f00, 0x2fdf, "Radicales Kangxi", "Plano 0 (BMP)"],
+  [0x31c0, 0x31ef, "Trazos CJK", "Plano 0 (BMP)"],
+  [0x3000, 0x303f, "Símbolos y puntuación CJK", "Plano 0 (BMP)"],
+];
+function bloqueUnicode(caracter) {
+  const cp = String(caracter).codePointAt(0);
+  const codigo = `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
+  if (COMPAT_UNIFICADOS.has(cp)) return { codigo, bloque: "Ideogramas de compatibilidad (uno de los 12 unificados)", plano: "Plano 0 (BMP)" };
+  const b = BLOQUES_UNICODE.find(([ini, fin]) => cp >= ini && cp <= fin);
+  return { codigo, bloque: b ? b[2] : "Otro bloque", plano: b ? b[3] : "" };
+}
+
 function extraerKanjis(texto) {
   if (!texto) return [];
-  const regex = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u{20000}-\u{2FA1F}\u{30000}-\u{323AF}]/gu;
+  const regex = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u{20000}-\u{2FA1F}\u{30000}-\u{3347F}]/gu;
   return Array.from(new Set(texto.match(regex) || []));
 }
 
@@ -857,6 +886,7 @@ async function main() {
 
     const onyomi = getValor(row, ["Onyomi", "On'yomi", "音読み"]);
     const kunyomi = getValor(row, ["Kunyomi", "Kun'yomi", "訓読み"]);
+    const infoUnicode = bloqueUnicode(kanji);
     const herenciaSignificado = significadoHeredado.get(kanji) || null;
     const significado = getValor(row, ["Significado", "Meaning"]) || (herenciaSignificado ? mapaSignificados.get(kanji) : "");
     const notaSignificado = herenciaSignificado
@@ -965,6 +995,8 @@ ${[
   `**Componentes:** ${compsLinks}`,
   `**Nº radical:** ${tieneRadical ? `${numRadical}${radicalGlifo ? ` (${radicalGlifo})` : ""}${trazosExtra && trazosExtra !== "0" ? ` + ${trazosExtra} trazo${trazosExtra === "1" ? "" : "s"}` : ""}` : "—"}`,
   `**Trazos totales:** ${trazosTotales || "—"}`,
+  `**Unicode:** ${infoUnicode.codigo}`,
+  `**Bloque Unicode:** ${infoUnicode.bloque}${infoUnicode.plano ? ` · ${infoUnicode.plano}` : ""}`,
   `**Composición del glifo:** ${composicionGlifo || "—"}`,
 ].filter(Boolean).join("\n\n")}
 
