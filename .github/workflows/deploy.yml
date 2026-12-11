@@ -1025,7 +1025,7 @@ jobs:
           echo "Tamaño del sitio: $((bytes / 1048576)) MB de 1024 MB ($((bytes * 100 / 1073741824)) %) · $(find public -type f | wc -l) archivos"
           echo "Carpetas más pesadas:"
           du -sm public/* | sort -rn | head -8 | awk '{print "  " $2 ": " $1 " MB"}'
-          if [ "$bytes" -gt 966367641 ]; then echo "::warning::El sitio pasa de 900 MB: se acerca al límite de 1 GB de GitHub Pages"; fi
+          if [ "$bytes" -gt 891289600 ]; then echo "::warning::El sitio pasa de 850 MB: toca decidir si se sigue agregando (límite de GitHub Pages: 1 GB)"; fi
 
       - name: Empaquetar sitio para GitHub Pages
         uses: actions/upload-pages-artifact@v3
