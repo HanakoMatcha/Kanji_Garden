@@ -779,6 +779,14 @@ async function main() {
   // 1. Kanjis
   console.log("Descargando y procesando kanjis...");
   const kanjiRecords = await leerTabla("kanji");
+  // Relaciones entre caracteres (tabla opcional: si no existe o falla, la ficha sale sin la sección).
+  let relacionesRecords = [];
+  try {
+    relacionesRecords = await leerSupabase("relaciones");
+    console.log(`  relaciones: ${relacionesRecords.length} filas desde Supabase`);
+  } catch (err) {
+    console.warn("  relaciones: no se pudieron leer, se omite la sección:", err.message.slice(0, 120));
+  }
 
   const mapaSignificados = new Map();
   kanjiRecords.forEach((row) => {
@@ -809,6 +817,41 @@ async function main() {
 
   // Kanji con ficha propia: el texto de «Origen del glifo» enlaza a ellos.
   const kanjiConFicha = new Set(kanjiRecords.map((r) => getValor(r, ["Kanji", "Character"])).filter(Boolean));
+  // «Caracteres relacionados»: agrupados por tipo. Los derivados solo si tienen ficha (son
+  // muchísimos); los demás enlazan a su ficha o a Wiktionary.
+  const TIPOS_RELACION = [
+    ["tradicional", "Forma tradicional"],
+    ["simplificado", "Forma simplificada"],
+    ["variante semántica", "Variantes semánticas"],
+    ["variante semántica parcial", "Variantes semánticas parciales"],
+    ["variante de forma", "Variantes de forma"],
+    ["forma alternativa", "Formas alternativas"],
+    ["relacionado", "Relacionados"],
+    ["derivado", "Derivados con ficha"],
+  ];
+  const relacionesDe = new Map();
+  for (const r of relacionesRecords) {
+    const k = String(r.kanji || "").trim(), b = String(r.relacionado || "").trim();
+    if (!k || !b || k === b) continue;
+    if (!relacionesDe.has(k)) relacionesDe.set(k, new Map());
+    const porTipo = relacionesDe.get(k);
+    if (!porTipo.has(r.tipo)) porTipo.set(r.tipo, new Set());
+    porTipo.get(r.tipo).add(b);
+  }
+  const enlaceRelacion = (c) =>
+    kanjiConFicha.has(c) ? `[[kanji/${nombreSeguro(c)}|${c}]]` : `[${c}](https://en.wiktionary.org/wiki/${encodeURIComponent(c)})`;
+  const seccionRelacionados = (kanji) => {
+    const porTipo = relacionesDe.get(kanji);
+    if (!porTipo) return "";
+    const lineas = TIPOS_RELACION.map(([tipo, titulo]) => {
+      let lista = Array.from(porTipo.get(tipo) || []);
+      if (tipo === "derivado") lista = lista.filter((c) => kanjiConFicha.has(c));
+      return lista.length ? `**${titulo}:** ${lista.map(enlaceRelacion).join(" ")}` : "";
+    }).filter(Boolean);
+    if (!lineas.length) return "";
+    return `\n## Caracteres relacionados\n\n${lineas.join("\n\n")}\n\n<p class="fuente-glifo">Fuentes: Unicode Unihan y Wiktionary (CC BY-SA 4.0).</p>\n`;
+  };
+
   // Enlace a la ficha de un kanji. Si no tiene ficha, enlaza a Wiktionary (así no aparece
   // un nodo fantasma en el graph) y lo apunta para el informe del final del build.
   const kanjiSinFicha = new Map();
@@ -1005,7 +1048,7 @@ ${[
   `**Bloque Unicode:** ${infoUnicode.bloque}${infoUnicode.plano ? ` · ${infoUnicode.plano}` : ""}`,
   `**Composición del glifo:** ${composicionGlifo || "—"}`,
 ].filter(Boolean).join("\n\n")}
-
+${seccionRelacionados(kanji)}
 ---
 
 ## Etimología

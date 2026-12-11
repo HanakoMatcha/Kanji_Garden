@@ -2,10 +2,15 @@ name: Relaciones entre caracteres (informe)
 
 # Busca en Unihan y Wiktionary las relaciones de los kanji que ya tienen ficha (variantes,
 # tradicional/simplificado, derivados…) y deja un informe descargable en «Artifacts».
-# Por ahora es solo un informe: no escribe nada en Supabase. Se lanza a mano desde Actions.
+# Con «guardar» reemplaza además la tabla relaciones de Supabase (supabase/relaciones.sql).
+# Se lanza a mano desde Actions.
 on:
   workflow_dispatch:
     inputs:
+      guardar:
+        description: "Guardar las relaciones en Supabase (si no, solo informe)"
+        type: boolean
+        default: false
       limite:
         description: "Máximo de kanji a consultar en Wiktionary (vacío = todos)"
         type: string
@@ -43,8 +48,10 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           UNIHAN_DIR: unihan
           LIMITE: ${{ inputs.limite }}
+          GUARDAR: ${{ inputs.guardar }}
         run: |
           args=()
+          [ "$GUARDAR" = "true" ] && args+=(--guardar)
           if [ -n "$LIMITE" ]; then
             if [[ "$LIMITE" =~ ^[0-9]+$ ]]; then args+=(--limite "$LIMITE"); else echo "Límite no válido: $LIMITE"; exit 1; fi
           fi

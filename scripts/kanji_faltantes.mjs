@@ -7,6 +7,9 @@
 //   node scripts/kanji_faltantes.mjs --seco        → prueba: muestra la lista, no escribe
 //   node scripts/kanji_faltantes.mjs --limite 50   → como mucho 50 en esta ejecución
 //   node scripts/kanji_faltantes.mjs --solo 𡿧,㫃 --seco  → prueba con esos, sin Supabase
+//   node scripts/kanji_faltantes.mjs --relaciones-joyo     → en lugar de los enlaces, las variantes
+//        (tabla relaciones, sin derivados) de los kanji Jōyō y Jinmeiyō que aún no tienen ficha;
+//        se guardan con «Variante de» = su kanji Jōyō/Jinmeiyō para que hereden el significado.
 //
 // Solo se agregan los caracteres con sección «Han character» en Wiktionary; los demás
 // (p. ej. 〇 o formas de radical sin entrada) se listan aparte y no se tocan.
@@ -24,6 +27,7 @@ const opcion = (n) => { const i = args.indexOf(n); return i === -1 ? null : args
 const SECO = args.includes("--seco");
 const SOLO = opcion("--solo");
 const LIMITE = Number(opcion("--limite")) || Infinity;
+const RELACIONES_JOYO = args.includes("--relaciones-joyo");
 
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 let ultimaPeticion = 0;
@@ -142,6 +146,27 @@ function faltantes(kanjiFilas, vocabFilas) {
   return Array.from(desde).sort((a, b) => b[1].size - a[1].size).map(([c]) => c);
 }
 
+const esVerdadero = (v) => ["1", "true", "sí", "si"].includes(String(v ?? "").trim().toLowerCase());
+const TIPOS_VARIANTE = new Set(["tradicional", "simplificado", "variante semántica", "variante semántica parcial", "variante de forma", "forma alternativa", "relacionado"]);
+
+// Variantes (sin derivados) de los kanji Jōyō y Jinmeiyō que aún no tienen ficha → Map(carácter → kanji padre).
+function variantesJoyo(kanjiFilas, relaciones) {
+  const conFicha = new Set(kanjiFilas.map((r) => valor(r, ["Kanji", "Character"])).filter(Boolean));
+  const base = new Set(kanjiFilas
+    .filter((r) => esVerdadero(valor(r, ["Jōyō Kanji (常用漢字)", "Joyo Kanji (常用漢字)", "Joyo", "Jōyō"])) ||
+      esVerdadero(valor(r, ["Jinmeiyō Kanji (人名用漢字)", "Jinmeiyo Kanji (人名用漢字)", "Jinmeiyo", "Jinmeiyō"])))
+    .map((r) => valor(r, ["Kanji", "Character"])));
+  const padre = new Map();
+  for (const r of relaciones) {
+    const b = String(r.relacionado || "").trim();
+    if (!base.has(String(r.kanji || "").trim()) || !TIPOS_VARIANTE.has(r.tipo) || !b || conFicha.has(b) || padre.has(b)) continue;
+    if ([...b].length !== 1) continue;
+    padre.set(b, String(r.kanji).trim());
+  }
+  console.log(`Kanji Jōyō/Jinmeiyō: ${base.size}`);
+  return padre;
+}
+
 async function insertar(filas) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/kanji`, {
     method: "POST",
@@ -157,15 +182,20 @@ async function insertar(filas) {
 // ------------------------------------------------------------------ principal
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
   let objetivo;
+  let padres = new Map();
   if (SOLO) {
     objetivo = SOLO.split(/[,\s]+/).filter(Boolean);
+  } else if (RELACIONES_JOYO) {
+    if (!CLAVE) { console.error("Falta SUPABASE_SECRET_KEY."); process.exit(1); }
+    padres = variantesJoyo(await leerTabla("kanji"), await leerTabla("relaciones"));
+    objetivo = Array.from(padres.keys());
   } else {
     if (!CLAVE) { console.error("Falta SUPABASE_SECRET_KEY."); process.exit(1); }
     const [kanjiFilas, vocabFilas] = [await leerTabla("kanji"), await leerTabla("vocabulario")];
     objetivo = faltantes(kanjiFilas, vocabFilas);
   }
   objetivo = objetivo.slice(0, LIMITE);
-  console.log(`Kanji enlazados sin ficha: ${objetivo.length}${SECO ? " (prueba: no se escribe nada)" : ""}`);
+  console.log(`${RELACIONES_JOYO ? "Variantes de Jōyō/Jinmeiyō sin ficha" : "Kanji enlazados sin ficha"}: ${objetivo.length}${SECO ? " (prueba: no se escribe nada)" : ""}`);
 
   let agregados = 0;
   const sinEntrada = [];
@@ -175,9 +205,10 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
     const nuevas = [];
     for (const k of lote) {
       const fila = filaDesdeWikitexto(k, textos.get(k));
+      if (fila && padres.has(k)) fila["Variante de"] = padres.get(k);
       if (fila) nuevas.push(fila); else sinEntrada.push(k);
     }
-    if (SECO) nuevas.forEach((f) => console.log(`  ${f.Kanji}  rad ${f["Nº radical (Wikt)"]} (${f["Radical (Wikt)"]}) +${f["Trazos extra (Wikt)"]} · ${f["Trazos totales (Wikt)"]} trazos · ${f["IDS (Wikt)"]} · ${f["Mandarín pinyin (Wikt)"]}`));
+    if (SECO) nuevas.forEach((f) => console.log(`  ${f.Kanji}  rad ${f["Nº radical (Wikt)"]} (${f["Radical (Wikt)"]}) +${f["Trazos extra (Wikt)"]} · ${f["Trazos totales (Wikt)"]} trazos · ${f["IDS (Wikt)"]} · ${f["Mandarín pinyin (Wikt)"]}${f["Variante de"] ? ` · variante de ${f["Variante de"]}` : ""}`));
     else if (nuevas.length) await insertar(nuevas);
     agregados += nuevas.length;
     console.log(`Progreso: ${Math.min(i + LOTE, objetivo.length)}/${objetivo.length} · ${SECO ? "se agregarían" : "agregados"}: ${agregados}`);

@@ -11,6 +11,11 @@ on:
         description: "Solo prueba: muestra qué se agregaría, sin escribir nada"
         type: boolean
         default: true
+      origen:
+        description: "enlaces = los que otras fichas enlazan · variantes-joyo = variantes de Jōyō/Jinmeiyō (tabla relaciones)"
+        type: choice
+        options: [enlaces, variantes-joyo]
+        default: enlaces
       limite:
         description: "Máximo de kanji en esta ejecución (vacío = todos)"
         type: string
@@ -41,9 +46,11 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           PRUEBA: ${{ inputs.prueba }}
           LIMITE: ${{ inputs.limite }}
+          ORIGEN: ${{ inputs.origen }}
         run: |
           args=()
           [ "$PRUEBA" = "true" ] && args+=(--seco)
+          [ "$ORIGEN" = "variantes-joyo" ] && args+=(--relaciones-joyo)
           if [ -n "$LIMITE" ]; then
             if [[ "$LIMITE" =~ ^[0-9]+$ ]]; then args+=(--limite "$LIMITE"); else echo "Límite no válido: $LIMITE"; exit 1; fi
           fi

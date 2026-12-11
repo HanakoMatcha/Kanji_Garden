@@ -1,6 +1,6 @@
 // Busca relaciones entre caracteres (variantes, tradicional/simplificado, derivados…) en
-// Unihan y Wiktionary para los kanji que ya tienen ficha, y escribe un informe. Por ahora
-// solo informa: no escribe nada en Supabase.
+// Unihan y Wiktionary para los kanji que ya tienen ficha y escribe un informe. Con --guardar
+// además reemplaza esas relaciones en la tabla relaciones de Supabase (supabase/relaciones.sql).
 //
 //   UNIHAN_DIR=dir node scripts/relaciones.mjs              → informe en ./informe-relaciones
 //   node scripts/relaciones.mjs --solo 中,巛 [--sin-unihan]  → prueba con esos, sin Supabase
@@ -26,6 +26,7 @@ const opcion = (n) => { const i = args.indexOf(n); return i === -1 ? null : args
 const SOLO = opcion("--solo");
 const SIN_UNIHAN = args.includes("--sin-unihan");
 const LIMITE = Number(opcion("--limite")) || Infinity;
+const GUARDAR = args.includes("--guardar");
 
 export const TIPOS_UNIHAN = {
   kTraditionalVariant: "tradicional",
@@ -146,6 +147,28 @@ async function leerKanji() {
   return filas.map((f) => String(f.Kanji || "").trim()).filter(Boolean);
 }
 
+async function supabase(metodo, ruta, cuerpo) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${ruta}`, {
+    method: metodo,
+    headers: { apikey: CLAVE, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  });
+  if (res.status === 401 || res.status === 403 || res.status === 404) {
+    throw new Error(`Supabase HTTP ${res.status} en ${ruta}: ¿ejecutaste supabase/relaciones.sql? ${(await res.text()).slice(0, 200)}`);
+  }
+  if (!res.ok) throw new Error(`Supabase HTTP ${res.status} en ${ruta}: ${(await res.text()).slice(0, 200)}`);
+}
+
+// Reemplaza las relaciones de las fuentes consultadas por las nuevas.
+async function guardarRelaciones(rel, fuentes) {
+  for (const f of fuentes) await supabase("DELETE", `relaciones?fuente=eq.${encodeURIComponent(f)}`);
+  for (let i = 0; i < rel.length; i += 1000) {
+    await supabase("POST", "relaciones", rel.slice(i, i + 1000).map(({ a, b, tipo, fuente }) => ({ kanji: a, relacionado: b, tipo, fuente })));
+    if ((i / 1000) % 20 === 0) console.log(`  guardadas ${Math.min(i + 1000, rel.length)}/${rel.length}`);
+  }
+  console.log(`Guardadas ${rel.length} relaciones en Supabase (${fuentes.join(", ")}).`);
+}
+
 const csv = (v) => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
 
 // ------------------------------------------------------------------ principal
@@ -203,6 +226,10 @@ if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
     `  solo por ser derivados (caracteres que contienen al kanji): ${Array.from(nuevos).filter(([, d]) => Array.from(d).every((x) => x.endsWith("(derivado)"))).length}`,
   ];
   fs.writeFileSync(path.join(SALIDA, "resumen.txt"), resumen.join("\n") + "\n");
+  if (GUARDAR) {
+    if (SOLO || LIMITE !== Infinity) { console.error("--guardar no se puede usar con --solo ni --limite (borraría el resto)."); process.exit(1); }
+    await guardarRelaciones(rel, SIN_UNIHAN ? ["Wiktionary"] : ["Unihan", "Wiktionary"]);
+  }
   console.log(resumen.join("\n"));
   for (const k of (SOLO ? kanjis : ["中", "巛", "国"])) {
     const r = rel.filter((x) => x.a === k);
