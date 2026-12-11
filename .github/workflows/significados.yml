@@ -1,0 +1,38 @@
+name: Fuentes de significado (informe)
+
+# Para las fichas que siguen sin significado, busca definiciones en Unihan (kDefinition) y
+# en Wiktionary, y deja un informe descargable en «Artifacts». No escribe nada en Supabase.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glifos-wiktionary
+  cancel-in-progress: false
+
+jobs:
+  significados:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargar Unihan
+        run: |
+          mkdir -p unihan
+          curl -fsSL -o unihan/Unihan.zip https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip
+          unzip -q -o unihan/Unihan.zip -d unihan
+      - name: Buscar definiciones
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          UNIHAN_DIR: unihan
+        run: node scripts/fuentes_significado.mjs
+      - name: Guardar informe
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-significados
+          path: informe-significados

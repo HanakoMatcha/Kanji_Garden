@@ -7,6 +7,7 @@
 //   node scripts/variantes.mjs --seco           → prueba: muestra, no escribe
 //   node scripts/variantes.mjs --solo 𡿧,𠁩 --seco  → prueba con esos, sin Supabase
 //   --limite N                                  → como mucho N fichas
+//   --fijar "𥫗=竹,釒=金"                        → escribe esos valores a mano (sin Wiktionary)
 //
 // "Variante de": NULL = sin consultar · '' = consultado y Wiktionary no remite a otro.
 // Necesita supabase/variantes.sql (la columna y su permiso).
@@ -25,6 +26,7 @@ const TODOS = args.includes("--todos");
 const SECO = args.includes("--seco");
 const SOLO = opcion("--solo");
 const LIMITE = Number(opcion("--limite")) || Infinity;
+const FIJAR = opcion("--fijar");
 
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 let ultima = 0;
@@ -86,6 +88,20 @@ async function guardar(id, valor) {
 
 // ------------------------------------------------------------------ principal
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
+  if (FIJAR) {
+    if (!CLAVE) { console.error("Falta SUPABASE_SECRET_KEY."); process.exit(1); }
+    const pares = FIJAR.split(/[,\s]+/).filter(Boolean).map((p) => p.split("=").map((x) => x.trim()));
+    if (pares.some((p) => p.length !== 2 || !p[0])) { console.error(`--fijar no válido: ${FIJAR}`); process.exit(1); }
+    const filas = await leerKanji();
+    for (const [k, v] of pares) {
+      const fila = filas.find((f) => String(f.Kanji || "").trim() === k);
+      if (!fila) { console.log(`  ${k}: no tiene ficha, se omite`); continue; }
+      if (SECO) console.log(`  ${k} → ${v} (prueba)`);
+      else { await guardar(fila.id, v); console.log(`  ${k} → ${v}`); }
+    }
+    console.log("Terminado.");
+    process.exit(0);
+  }
   let objetivo;
   let conSignificado = new Set();
   if (SOLO) {

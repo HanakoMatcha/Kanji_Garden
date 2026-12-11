@@ -14,6 +14,10 @@ on:
         description: "Volver a consultar también las que ya se consultaron"
         type: boolean
         default: false
+      fijar:
+        description: "Opcional: valores a mano, p. ej. 𥫗=竹,釒=金 (no consulta Wiktionary)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -36,8 +40,10 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           PRUEBA: ${{ inputs.prueba }}
           TODOS: ${{ inputs.todos }}
+          FIJAR: ${{ inputs.fijar }}
         run: |
           args=()
           [ "$PRUEBA" = "true" ] && args+=(--seco)
           [ "$TODOS" = "true" ] && args+=(--todos)
+          [ -n "$FIJAR" ] && args+=(--fijar "$FIJAR")
           node scripts/variantes.mjs "${args[@]}"

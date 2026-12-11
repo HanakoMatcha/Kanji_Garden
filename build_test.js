@@ -842,13 +842,9 @@ async function main() {
     if (!k || mapaSignificados.has(k)) return;
     const varianteDe = getValor(r, ["Variante de"]);
     if (/^[—–-]$/.test(varianteDe)) return; // «—» en «Variante de»: no heredar nada
-    // Forma de un radical: Wiktionary la clasifica bajo ese radical con 0 trazos extra (𥫗 → 竹).
-    const radical = getValor(r, ["Radical (Wikt)", "Radical"]);
-    const esFormaRadical = String(getValor(r, ["Trazos extra (Wikt)", "Trazos extra"])) === "0" && radical && radical !== k;
     const candidatos = [
       ...extraerKanjis(varianteDe).map((c) => ({ de: c, tipo: "variante" })),
       ...(nuevoDeAntiguo.has(k) ? [{ de: nuevoDeAntiguo.get(k), tipo: "kyūjitai" }] : []),
-      ...(esFormaRadical ? [{ de: radical, tipo: "forma del radical" }] : []),
     ];
     const elegido = candidatos.find((c) => c.de !== k && mapaSignificados.has(c.de));
     if (elegido) significadoHeredado.set(k, elegido);
