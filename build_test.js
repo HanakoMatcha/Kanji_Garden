@@ -789,7 +789,7 @@ async function main() {
   );
   const enlacesAPorHacer = new Map();
   const apuntarPorHacer = (c, desde) => {
-    if (!kanjiPorHacer.has(c)) return;
+    if (!kanjiPorHacer.has(c) || significadoHeredado.has(c)) return;
     if (!enlacesAPorHacer.has(c)) enlacesAPorHacer.set(c, new Set());
     enlacesAPorHacer.get(c).add(desde);
   };
@@ -826,13 +826,40 @@ async function main() {
     });
   });
 
+  // Significado heredado: una ficha sin significado toma el del kanji del que es kyūjitai
+  // (otra fila lo pone en «Kyujitai (Kanji Antiguo)») o variante (columna «Variante de»).
+  const nuevoDeAntiguo = new Map();
+  kanjiRecords.forEach((r) => {
+    const nuevo = getValor(r, ["Kanji", "Character"]);
+    if (!nuevo) return;
+    extraerKanjis(getValor(r, ["Kyujitai (Kanji Antiguo)", "Kyujitai"])).forEach((a) => {
+      if (a !== nuevo && !nuevoDeAntiguo.has(a)) nuevoDeAntiguo.set(a, nuevo);
+    });
+  });
+  const significadoHeredado = new Map();
+  kanjiRecords.forEach((r) => {
+    const k = getValor(r, ["Kanji", "Character"]);
+    if (!k || mapaSignificados.has(k)) return;
+    const candidatos = [
+      ...extraerKanjis(getValor(r, ["Variante de"])).map((c) => ({ de: c, tipo: "variante" })),
+      ...(nuevoDeAntiguo.has(k) ? [{ de: nuevoDeAntiguo.get(k), tipo: "kyūjitai" }] : []),
+    ];
+    const elegido = candidatos.find((c) => c.de !== k && mapaSignificados.has(c.de));
+    if (elegido) significadoHeredado.set(k, elegido);
+  });
+  significadoHeredado.forEach((h, k) => mapaSignificados.set(k, mapaSignificados.get(h.de)));
+
   kanjiRecords.forEach((row) => {
     const kanji = getValor(row, ["Kanji", "Character"]);
     if (!kanji) return;
 
     const onyomi = getValor(row, ["Onyomi", "On'yomi", "音読み"]);
     const kunyomi = getValor(row, ["Kunyomi", "Kun'yomi", "訓読み"]);
-    const significado = getValor(row, ["Significado", "Meaning"]);
+    const herenciaSignificado = significadoHeredado.get(kanji) || null;
+    const significado = getValor(row, ["Significado", "Meaning"]) || (herenciaSignificado ? mapaSignificados.get(kanji) : "");
+    const notaSignificado = herenciaSignificado
+      ? `\n\n*Significado heredado de [[kanji/${nombreSeguro(herenciaSignificado.de)}|${herenciaSignificado.de}]] (${herenciaSignificado.tipo}).*`
+      : "";
     const componentesRaw = getValor(row, ["Componentes Reales (Completos)", "Componentes Reales", "Componentes"]);
     const kyujitaiAntiguo = getValor(row, ["Kyujitai (Kanji Antiguo)", "Kyujitai"]);
     const etimologiaRaw = getValor(row, ["Etimología", "Etimologia", "Etymology"]);
@@ -925,7 +952,7 @@ tags:
 ${tags.map((t) => `  - ${t}`).join("\n")}
 ---
 # ${kanji}
-> **${significado}**
+> **${significado || "—"}**${notaSignificado}
 
 ${[
   `**Clasificación:** ${textoClasificacion}`,

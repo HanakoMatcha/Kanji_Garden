@@ -54,3 +54,9 @@ jobs:
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node scripts/glifos_wiktionary.mjs
+
+      - name: Buscar de qué kanji son variante (para heredar el significado)
+        if: ${{ !inputs.prueba }}
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/variantes.mjs

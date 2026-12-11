@@ -1,0 +1,43 @@
+name: Variantes desde Wiktionary
+
+# Para las fichas sin significado, guarda en «Variante de» el kanji al que remite Wiktionary
+# («see 災»). El build hereda de ahí el significado. Se lanza a mano desde Actions.
+# Antes de la primera vez: ejecuta supabase/variantes.sql en Supabase.
+on:
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Solo prueba: muestra lo que encontraría, sin escribir nada"
+        type: boolean
+        default: true
+      todos:
+        description: "Volver a consultar también las que ya se consultaron"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glifos-wiktionary
+  cancel-in-progress: false
+
+jobs:
+  variantes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Consultar Wiktionary y guardar en Supabase
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PRUEBA: ${{ inputs.prueba }}
+          TODOS: ${{ inputs.todos }}
+        run: |
+          args=()
+          [ "$PRUEBA" = "true" ] && args+=(--seco)
+          [ "$TODOS" = "true" ] && args+=(--todos)
+          node scripts/variantes.mjs "${args[@]}"
