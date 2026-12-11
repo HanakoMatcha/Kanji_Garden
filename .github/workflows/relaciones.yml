@@ -1,0 +1,57 @@
+name: Relaciones entre caracteres (informe)
+
+# Busca en Unihan y Wiktionary las relaciones de los kanji que ya tienen ficha (variantes,
+# tradicional/simplificado, derivados…) y deja un informe descargable en «Artifacts».
+# Por ahora es solo un informe: no escribe nada en Supabase. Se lanza a mano desde Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: "Máximo de kanji a consultar en Wiktionary (vacío = todos)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glifos-wiktionary
+  cancel-in-progress: false
+
+jobs:
+  relaciones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Descargar Unihan
+        run: |
+          mkdir -p unihan
+          curl -fsSL -o unihan/Unihan.zip https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip
+          unzip -q -o unihan/Unihan.zip -d unihan
+          ls unihan
+
+      - name: Buscar relaciones
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          UNIHAN_DIR: unihan
+          LIMITE: ${{ inputs.limite }}
+        run: |
+          args=()
+          if [ -n "$LIMITE" ]; then
+            if [[ "$LIMITE" =~ ^[0-9]+$ ]]; then args+=(--limite "$LIMITE"); else echo "Límite no válido: $LIMITE"; exit 1; fi
+          fi
+          node scripts/relaciones.mjs "${args[@]}"
+
+      - name: Guardar informe
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-relaciones
+          path: informe-relaciones
