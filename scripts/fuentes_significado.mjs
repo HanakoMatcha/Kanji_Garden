@@ -1,6 +1,7 @@
 // Informe: para las fichas que siguen sin significado (ni propio ni heredado), busca
 // definiciones en Unihan (kDefinition, en inglés) y en Wiktionary (Definitions en
-// Chinese/Japanese/Translingual). Solo informa: no escribe nada en Supabase.
+// Chinese/Japanese/Translingual), y sus registros históricos (Shuōwén, Kangxi, Hanyu Da
+// Zidian, Guangyun, estándares nacionales). Solo informa: no escribe nada en Supabase.
 //
 //   UNIHAN_DIR=dir node scripts/fuentes_significado.mjs        → informe en ./informe-significados
 //   node scripts/fuentes_significado.mjs --solo 茻,匄 [--sin-unihan]   → prueba sin Supabase
@@ -32,6 +33,46 @@ export function definicionesUnihan(texto) {
   }
   return mapa;
 }
+
+// Registros históricos en Unihan: diccionarios (Kangxi, Hanyu Da Zidian, Guangyun) y
+// estándares nacionales que lo incluyen (G China, T Taiwán, J Japón, K Corea, V Vietnam…).
+const CAMPOS_DICC = { kKangXi: "Kangxi", kHanYu: "Hanyu Da Zidian", kSBGY: "Guangyun" };
+export function registrosUnihan(textos) {
+  const mapa = new Map();
+  const de = (c) => { if (!mapa.has(c)) mapa.set(c, { dicc: {}, estandares: new Set() }); return mapa.get(c); };
+  for (const texto of textos) {
+    for (const linea of texto.split("\n")) {
+      const [cp, campo, v] = linea.split("\t");
+      if (!v || !cp?.startsWith("U+")) continue;
+      const c = String.fromCodePoint(parseInt(cp.slice(2), 16));
+      if (CAMPOS_DICC[campo]) de(c).dicc[CAMPOS_DICC[campo]] = v.trim().split(" ")[0];
+      const m = campo.match(/^kIRG_(\w+)Source$/);
+      if (m) de(c).estandares.add(m[1]);
+    }
+  }
+  return mapa;
+}
+
+// Referencias de {{Han ref}} en Wiktionary y si cita el Shuōwén.
+export function registrosWikt(wikitexto) {
+  const t = wikitexto || "";
+  const ref = t.match(/\{\{\s*Han ref\s*\|([^}]*)\}\}/);
+  const p = {};
+  if (ref) ref[1].split("|").forEach((x) => { const i = x.indexOf("="); if (i > 0) p[x.slice(0, i).trim()] = x.slice(i + 1).trim(); });
+  return { kangxi: p.kx || "", hanyu: p.hdz || "", shuowen: /Shuowen|說文|说文|Shuōwén/i.test(t) };
+}
+
+const textoRegistros = (u, w) => {
+  const partes = [];
+  if (w?.shuowen) partes.push("Shuōwén: citado");
+  const kx = u?.dicc.Kangxi || w?.kangxi;
+  if (kx) partes.push(`Kangxi: ${kx}`);
+  const hd = u?.dicc["Hanyu Da Zidian"] || w?.hanyu;
+  if (hd) partes.push(`Hanyu Da Zidian: ${hd}`);
+  if (u?.dicc.Guangyun) partes.push(`Guangyun: ${u.dicc.Guangyun}`);
+  if (u?.estandares.size) partes.push(`estándares: ${Array.from(u.estandares).sort().join(", ")}`);
+  return partes.join(" · ");
+};
 
 // Primeras definiciones (# …) de Wiktionary en Translingual/Chinese/Japanese, en texto simple.
 export function definicionesWikt(wikitexto) {
@@ -122,23 +163,30 @@ if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
   }
   console.log(`Fichas sin significado: ${objetivo.length}`);
   let unihan = new Map();
+  let regU = new Map();
   if (!SIN_UNIHAN) {
     if (!UNIHAN_DIR) { console.error("Falta UNIHAN_DIR (carpeta con Unihan_Readings.txt)."); process.exit(1); }
-    unihan = definicionesUnihan(fs.readFileSync(path.join(UNIHAN_DIR, "Unihan_Readings.txt"), "utf8"));
+    const leer = (n) => { const f = path.join(UNIHAN_DIR, n); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""; };
+    unihan = definicionesUnihan(leer("Unihan_Readings.txt"));
+    regU = registrosUnihan([leer("Unihan_DictionaryIndices.txt"), leer("Unihan_IRGSources.txt")]);
   }
   const wikt = new Map();
+  const regW = new Map();
   for (let i = 0; i < objetivo.length; i += 50) {
     const textos = await wikitextos(objetivo.slice(i, i + 50));
-    for (const k of objetivo.slice(i, i + 50)) wikt.set(k, definicionesWikt(textos.get(k)));
+    for (const k of objetivo.slice(i, i + 50)) {
+      wikt.set(k, definicionesWikt(textos.get(k)));
+      regW.set(k, registrosWikt(textos.get(k)));
+    }
   }
-  const filas = objetivo.map((k) => ({ k, u: unihan.get(k) || "", w: wikt.get(k) || "" }));
+  const filas = objetivo.map((k) => ({ k, u: unihan.get(k) || "", w: wikt.get(k) || "", r: textoRegistros(regU.get(k), regW.get(k)) }));
   const conU = filas.filter((f) => f.u).length, conW = filas.filter((f) => f.w).length, ninguna = filas.filter((f) => !f.u && !f.w).length;
   fs.mkdirSync(SALIDA, { recursive: true });
-  fs.writeFileSync(path.join(SALIDA, "significados.csv"), "kanji,unicode,unihan_kDefinition,wiktionary\n" +
-    filas.map((f) => [f.k, `U+${f.k.codePointAt(0).toString(16).toUpperCase()}`, f.u, f.w].map(csv).join(",")).join("\n") + "\n");
+  fs.writeFileSync(path.join(SALIDA, "significados.csv"), "kanji,unicode,unihan_kDefinition,wiktionary,registros_historicos\n" +
+    filas.map((f) => [f.k, `U+${f.k.codePointAt(0).toString(16).toUpperCase()}`, f.u, f.w, f.r].map(csv).join(",")).join("\n") + "\n");
   fs.writeFileSync(path.join(SALIDA, "significados.txt"), `Fuentes de significado para las fichas sin significado (${filas.length})\n` +
     `Con definición en Unihan: ${conU} · en Wiktionary: ${conW} · en ninguna: ${ninguna}\n\n` +
-    filas.map((f, i) => `${i + 1}. ${f.k}\n   Unihan: ${f.u || "—"}\n   Wiktionary: ${f.w || "—"}`).join("\n") + "\n");
+    filas.map((f, i) => `${i + 1}. ${f.k}\n   Unihan: ${f.u || "—"}\n   Wiktionary: ${f.w || "—"}\n   Registros: ${f.r || "—"}`).join("\n") + "\n");
   console.log(`Con definición en Unihan: ${conU} · en Wiktionary: ${conW} · en ninguna: ${ninguna}`);
-  filas.slice(0, 15).forEach((f) => console.log(`  ${f.k} · Unihan: ${f.u || "—"} · Wiktionary: ${f.w || "—"}`));
+  filas.slice(0, 15).forEach((f) => console.log(`  ${f.k} · Unihan: ${f.u || "—"} · Wiktionary: ${f.w || "—"} · Registros: ${f.r || "—"}`));
 }
