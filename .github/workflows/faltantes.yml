@@ -1,0 +1,56 @@
+name: Agregar kanji que faltan
+
+# Agrega a la tabla kanji los caracteres que otras fichas enlazan pero que no tienen ficha
+# (origen del glifo, kyūjitai, vocabulario), con radical, trazos, IDS, pinyin y jyutping de
+# Wiktionary, y después les busca el «Origen del glifo». Se lanza a mano desde Actions.
+# Antes de la primera vez: ejecuta supabase/faltantes.sql en Supabase.
+on:
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Solo prueba: muestra qué se agregaría, sin escribir nada"
+        type: boolean
+        default: true
+      limite:
+        description: "Máximo de kanji en esta ejecución (vacío = todos)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glifos-wiktionary
+  cancel-in-progress: false
+
+jobs:
+  faltantes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Agregar los kanji que faltan
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PRUEBA: ${{ inputs.prueba }}
+          LIMITE: ${{ inputs.limite }}
+        run: |
+          args=()
+          [ "$PRUEBA" = "true" ] && args+=(--seco)
+          if [ -n "$LIMITE" ]; then
+            if [[ "$LIMITE" =~ ^[0-9]+$ ]]; then args+=(--limite "$LIMITE"); else echo "Límite no válido: $LIMITE"; exit 1; fi
+          fi
+          node scripts/kanji_faltantes.mjs "${args[@]}"
+
+      - name: Buscar su «Origen del glifo»
+        if: ${{ !inputs.prueba }}
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/glifos_wiktionary.mjs
