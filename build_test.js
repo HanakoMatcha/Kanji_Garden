@@ -803,6 +803,8 @@ async function main() {
   const trazosVistos = new Set();
   const bloquesVistos = new Map();
   const conteoBloques = new Map(); // nombre completo del bloque -> nº de kanji
+  const BLOQUES_RAROS = new Set(["c", "d", "e", "f", "g", "h", "i", "j"]);
+  const kanjiBloquesRaros = new Map(); // bloque -> ["𲎯 U+323AF", …]
   const colecciones = {
     joyo: [],
     jinmeiyo: [],
@@ -976,6 +978,10 @@ async function main() {
     tagsFiltro.push(`bloque-${infoUnicode.slug}`);
     bloquesVistos.set(infoUnicode.slug, infoUnicode);
     conteoBloques.set(infoUnicode.bloque, (conteoBloques.get(infoUnicode.bloque) || 0) + 1);
+    if (BLOQUES_RAROS.has(infoUnicode.slug)) {
+      if (!kanjiBloquesRaros.has(infoUnicode.bloque)) kanjiBloquesRaros.set(infoUnicode.bloque, []);
+      kanjiBloquesRaros.get(infoUnicode.bloque).push(`${kanji} ${infoUnicode.codigo}`);
+    }
     if (tieneRadical) {
       tagsFiltro.push(`rad-${numRadical}`);
       if (!radicalesVistos.has(numRadical)) radicalesVistos.set(numRadical, { glifos: new Map(), total: 0 });
@@ -1586,6 +1592,13 @@ ${["n5", "n4", "n3", "n2", "n1"]
     Array.from(conteoBloques)
       .sort((x, y) => (orden.indexOf(x[0]) + 1 || 99) - (orden.indexOf(y[0]) + 1 || 99))
       .forEach(([b, n]) => console.log(`  ${b}: ${n} (${((100 * n) / total).toFixed(1)} %)`));
+  }
+  if (kanjiBloquesRaros.size) {
+    console.log("Kanji de los bloques raros (Extensiones C a J):");
+    const orden = BLOQUES_UNICODE.map((b) => b[2]);
+    Array.from(kanjiBloquesRaros)
+      .sort((x, y) => orden.indexOf(x[0]) - orden.indexOf(y[0]))
+      .forEach(([b, lista]) => console.log(`  ${b} (${lista.length}): ${lista.join(" · ")}`));
   }
   if (kanjiSinFicha.size) {
     console.log(`Kanji enlazados sin ficha (${kanjiSinFicha.size}), enlazan a Wiktionary (los más enlazados primero):`);
