@@ -794,6 +794,7 @@ async function main() {
   const radicalesVistos = new Map();
   const trazosVistos = new Set();
   const bloquesVistos = new Map();
+  const conteoBloques = new Map(); // nombre completo del bloque -> nº de kanji
   const colecciones = {
     joyo: [],
     jinmeiyo: [],
@@ -931,6 +932,7 @@ async function main() {
     const tagsFiltro = [...tags];
     tagsFiltro.push(`bloque-${infoUnicode.slug}`);
     bloquesVistos.set(infoUnicode.slug, infoUnicode);
+    conteoBloques.set(infoUnicode.bloque, (conteoBloques.get(infoUnicode.bloque) || 0) + 1);
     if (tieneRadical) {
       tagsFiltro.push(`rad-${numRadical}`);
       if (!radicalesVistos.has(numRadical)) radicalesVistos.set(numRadical, { glifos: new Map(), total: 0 });
@@ -1534,6 +1536,14 @@ ${["n5", "n4", "n3", "n2", "n1"]
   escribirSiCambio(DATOS_ANALIZADOR, JSON.stringify(datosAnalizador));
   console.log(`Datos del analizador: ${Object.keys(datosAnalizador.k).length} kanjis, ${Object.keys(datosAnalizador.v).length} palabras, ${datosAnalizador.g.length} puntos gramaticales`);
 
+  if (conteoBloques.size) {
+    const total = Array.from(conteoBloques.values()).reduce((x, y) => x + y, 0);
+    const orden = BLOQUES_UNICODE.map((b) => b[2]);
+    console.log(`Kanji por bloque Unicode (${total}):`);
+    Array.from(conteoBloques)
+      .sort((x, y) => (orden.indexOf(x[0]) + 1 || 99) - (orden.indexOf(y[0]) + 1 || 99))
+      .forEach(([b, n]) => console.log(`  ${b}: ${n} (${((100 * n) / total).toFixed(1)} %)`));
+  }
   if (kanjiSinFicha.size) {
     console.log(`Kanji enlazados sin ficha (${kanjiSinFicha.size}), enlazan a Wiktionary (los más enlazados primero):`);
     Array.from(kanjiSinFicha)
