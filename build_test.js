@@ -111,30 +111,31 @@ function yamlStr(s) {
 // Bloque de Unicode de un carácter (para la ficha). Rangos según Unicode 17.0.
 const COMPAT_UNIFICADOS = new Set([0xfa0e, 0xfa0f, 0xfa11, 0xfa13, 0xfa14, 0xfa1f, 0xfa21, 0xfa23, 0xfa24, 0xfa27, 0xfa28, 0xfa29]);
 const BLOQUES_UNICODE = [
-  [0x4e00, 0x9fff, "CJK Unified Ideographs (bloque base / URO)", "Plano 0 (BMP)"],
-  [0x3400, 0x4dbf, "Extensión A", "Plano 0 (BMP)"],
-  [0x20000, 0x2a6df, "Extensión B", "Plano 2 (SIP)"],
-  [0x2a700, 0x2b73f, "Extensión C", "Plano 2 (SIP)"],
-  [0x2b740, 0x2b81f, "Extensión D", "Plano 2 (SIP)"],
-  [0x2b820, 0x2ceaf, "Extensión E", "Plano 2 (SIP)"],
-  [0x2ceb0, 0x2ebef, "Extensión F", "Plano 2 (SIP)"],
-  [0x2ebf0, 0x2ee5f, "Extensión I", "Plano 2 (SIP)"],
-  [0x30000, 0x3134f, "Extensión G", "Plano 3 (TIP)"],
-  [0x31350, 0x323af, "Extensión H", "Plano 3 (TIP)"],
-  [0x323b0, 0x3347f, "Extensión J", "Plano 3 (TIP)"],
-  [0xf900, 0xfaff, "Ideogramas de compatibilidad", "Plano 0 (BMP)"],
-  [0x2f800, 0x2fa1f, "Suplemento de ideogramas de compatibilidad", "Plano 2 (SIP)"],
-  [0x2e80, 0x2eff, "Suplemento de radicales CJK", "Plano 0 (BMP)"],
-  [0x2f00, 0x2fdf, "Radicales Kangxi", "Plano 0 (BMP)"],
-  [0x31c0, 0x31ef, "Trazos CJK", "Plano 0 (BMP)"],
-  [0x3000, 0x303f, "Símbolos y puntuación CJK", "Plano 0 (BMP)"],
+  [0x4e00, 0x9fff, "CJK Unified Ideographs (bloque base / URO)", "Plano 0 (BMP)", "uro", "Base (URO)"],
+  [0x3400, 0x4dbf, "Extensión A", "Plano 0 (BMP)", "a", "Ext. A"],
+  [0x20000, 0x2a6df, "Extensión B", "Plano 2 (SIP)", "b", "Ext. B"],
+  [0x2a700, 0x2b73f, "Extensión C", "Plano 2 (SIP)", "c", "Ext. C"],
+  [0x2b740, 0x2b81f, "Extensión D", "Plano 2 (SIP)", "d", "Ext. D"],
+  [0x2b820, 0x2ceaf, "Extensión E", "Plano 2 (SIP)", "e", "Ext. E"],
+  [0x2ceb0, 0x2ebef, "Extensión F", "Plano 2 (SIP)", "f", "Ext. F"],
+  [0x2ebf0, 0x2ee5f, "Extensión I", "Plano 2 (SIP)", "i", "Ext. I"],
+  [0x30000, 0x3134f, "Extensión G", "Plano 3 (TIP)", "g", "Ext. G"],
+  [0x31350, 0x323af, "Extensión H", "Plano 3 (TIP)", "h", "Ext. H"],
+  [0x323b0, 0x3347f, "Extensión J", "Plano 3 (TIP)", "j", "Ext. J"],
+  [0xf900, 0xfaff, "Ideogramas de compatibilidad", "Plano 0 (BMP)", "compat", "Compatibilidad"],
+  [0x2f800, 0x2fa1f, "Suplemento de ideogramas de compatibilidad", "Plano 2 (SIP)", "compat", "Compatibilidad"],
+  [0x2e80, 0x2eff, "Suplemento de radicales CJK", "Plano 0 (BMP)", "radicales", "Radicales"],
+  [0x2f00, 0x2fdf, "Radicales Kangxi", "Plano 0 (BMP)", "radicales", "Radicales"],
+  [0x31c0, 0x31ef, "Trazos CJK", "Plano 0 (BMP)", "otros", "Otros"],
+  [0x3000, 0x303f, "Símbolos y puntuación CJK", "Plano 0 (BMP)", "otros", "Otros"],
 ];
+const ORDEN_BLOQUES = ["uro", "a", "b", "c", "d", "e", "f", "i", "g", "h", "j", "compat", "radicales", "otros"];
 function bloqueUnicode(caracter) {
   const cp = String(caracter).codePointAt(0);
   const codigo = `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
-  if (COMPAT_UNIFICADOS.has(cp)) return { codigo, bloque: "Ideogramas de compatibilidad (uno de los 12 unificados)", plano: "Plano 0 (BMP)" };
+  if (COMPAT_UNIFICADOS.has(cp)) return { codigo, bloque: "Ideogramas de compatibilidad (uno de los 12 unificados)", plano: "Plano 0 (BMP)", slug: "compat", corto: "Compatibilidad" };
   const b = BLOQUES_UNICODE.find(([ini, fin]) => cp >= ini && cp <= fin);
-  return { codigo, bloque: b ? b[2] : "Otro bloque", plano: b ? b[3] : "" };
+  return b ? { codigo, bloque: b[2], plano: b[3], slug: b[4], corto: b[5] } : { codigo, bloque: "Otro bloque", plano: "", slug: "otros", corto: "Otros" };
 }
 
 function extraerKanjis(texto) {
@@ -792,6 +793,7 @@ async function main() {
   // para construir los menús de búsqueda del catálogo.
   const radicalesVistos = new Map();
   const trazosVistos = new Set();
+  const bloquesVistos = new Map();
   const colecciones = {
     joyo: [],
     jinmeiyo: [],
@@ -927,6 +929,8 @@ async function main() {
     // Radical y trazos solo se usan para filtrar el catálogo: no van al frontmatter para que
     // Quartz no genere cientos de páginas de etiqueta (rad-75, trazos-12...).
     const tagsFiltro = [...tags];
+    tagsFiltro.push(`bloque-${infoUnicode.slug}`);
+    bloquesVistos.set(infoUnicode.slug, infoUnicode);
     if (tieneRadical) {
       tagsFiltro.push(`rad-${numRadical}`);
       if (!radicalesVistos.has(numRadical)) radicalesVistos.set(numRadical, { glifos: new Map(), total: 0 });
@@ -1036,7 +1040,10 @@ ${seccionImagenes(kanji)}`;
     tipoGrid: "grid-catalogo-kanjis",
     renderItemMarkdown: (it) =>
       `<a href="/kanji/${nombreSeguro(it.kanji)}" class="card-catalogo-item" data-tags="${it.tags}"><div class="glifo-item-kanji">${it.kanji}</div></a>`,
-    filtrosHtml: renderFiltrosCatalogo(true).replace(
+    filtrosHtml: renderFiltrosCatalogo(true, [{
+      etiqueta: "Bloque Unicode",
+      opciones: ORDEN_BLOQUES.filter((b) => bloquesVistos.has(b)).map((b) => ({ filtro: `bloque-${b}`, texto: bloquesVistos.get(b).corto })),
+    }]).replace(
       /\n<\/div>\n$/,
       renderMenusRadicalTrazos(menuRadicales, trazosVistos) + "\n</div>\n"
     ),
