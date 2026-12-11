@@ -809,11 +809,7 @@ async function main() {
         const lista = /^- /.test(linea);
         const cuerpo = (lista ? linea.slice(2) : linea)
           .replace(/([\\`*_\[\]<>|~#=$])/g, "\\$1")
-          .replace(/\p{Script=Han}/gu, (c) => {
-            if (c === propio || !kanjiConFicha.has(c)) return c;
-            apuntarPorHacer(c, `${propio} (origen del glifo)`);
-            return `[[kanji/${nombreSeguro(c)}|${c}]]`;
-          });
+          .replace(/\p{Script=Han}/gu, (c) => (c === propio ? c : enlaceKanji(c, `${propio} (origen del glifo)`)));
         return (lista ? "- " : "") + cuerpo;
       })
       .join("\n");
@@ -1471,8 +1467,10 @@ ${["n5", "n4", "n3", "n2", "n1"]
   console.log(`Datos del analizador: ${Object.keys(datosAnalizador.k).length} kanjis, ${Object.keys(datosAnalizador.v).length} palabras, ${datosAnalizador.g.length} puntos gramaticales`);
 
   if (kanjiSinFicha.size) {
-    console.log(`Kanji enlazados sin ficha (${kanjiSinFicha.size}), enlazan a Wiktionary:`);
-    for (const [c, desde] of kanjiSinFicha) console.log(`  ${c} ← ${Array.from(desde).join(", ")}`);
+    console.log(`Kanji enlazados sin ficha (${kanjiSinFicha.size}), enlazan a Wiktionary (los más enlazados primero):`);
+    Array.from(kanjiSinFicha)
+      .sort((a, b) => b[1].size - a[1].size)
+      .forEach(([c, desde]) => console.log(`  ${c} (${desde.size}) ← ${Array.from(desde).join(", ")}`));
   }
   if (enlacesAPorHacer.size) {
     console.log(`Kanji enlazados cuya ficha no tiene significado (${enlacesAPorHacer.size}):`);
