@@ -817,6 +817,9 @@ jobs:
             if [ -f "$f" ]; then
               sed -i 's/enablePopovers: true/enablePopovers: false/g' "$f" || true
               sed -i '/Component.Explorer/d' "$f" || true
+              # Quartz 5 (plugins en YAML): el explorador es un plugin; se apaga su «enabled».
+              sed -i '/source: "@quartz-community\/explorer"/,/^[[:space:]]*- source/ s/enabled: true/enabled: false/' "$f" || true
+              grep -n -A1 'quartz-community/explorer' "$f" || true
               sed -i '/explorer:/,/^[[:space:]]*[a-z]/d' "$f" || true
             fi
           done
