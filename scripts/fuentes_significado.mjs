@@ -188,5 +188,5 @@ if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
     `Con definición en Unihan: ${conU} · en Wiktionary: ${conW} · en ninguna: ${ninguna}\n\n` +
     filas.map((f, i) => `${i + 1}. ${f.k}\n   Unihan: ${f.u || "—"}\n   Wiktionary: ${f.w || "—"}\n   Registros: ${f.r || "—"}`).join("\n") + "\n");
   console.log(`Con definición en Unihan: ${conU} · en Wiktionary: ${conW} · en ninguna: ${ninguna}`);
-  filas.slice(0, 15).forEach((f) => console.log(`  ${f.k} · Unihan: ${f.u || "—"} · Wiktionary: ${f.w || "—"} · Registros: ${f.r || "—"}`));
+  filas.forEach((f) => console.log(`  ${f.k} · Unihan: ${f.u || "—"} · Wiktionary: ${f.w || "—"} · Registros: ${f.r || "—"}`));
 }
