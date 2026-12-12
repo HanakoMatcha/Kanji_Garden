@@ -938,18 +938,23 @@ jobs:
           node -e '
             const fs = require("fs");
             const path = require("path");
-            const js = fs.readFileSync("practicador.js", "utf8");
-            const jsCatalogo = fs.readFileSync("catalogo.js", "utf8");
-            const jsVisitas = fs.readFileSync("visitas.js", "utf8");
-            const jsNotas = fs.readFileSync("notas.js", "utf8");
-            const jsBuscador = fs.readFileSync("buscador_quartz.js", "utf8");
-            const etiqueta =
-              "<script data-persist defer src=\"https://cdn.jsdelivr.net/npm/hanzi-writer@3.7/dist/hanzi-writer.min.js\"></script>" +
-              "<script data-persist>" + js + "</script>" +
-              "<script data-persist>" + jsCatalogo + "</script>" +
-              "<script data-persist>" + jsVisitas + "</script>" +
-              "<script data-persist>" + jsNotas + "</script>" +
-              "<script data-persist>" + jsBuscador + "</script>";
+            const crypto = require("crypto");
+            // Los scripts van como archivos aparte en /static/kg/ y cada página solo los enlaza.
+            // Antes se copiaban enteros dentro de cada HTML (~70 KB por página, ~1.7 GB en total).
+            const scripts = ["practicador.js", "catalogo.js", "visitas.js", "notas.js", "buscador_quartz.js"];
+            const dirKg = path.join("public", "static", "kg");
+            fs.mkdirSync(dirKg, { recursive: true });
+            const version = {};
+            for (const s of scripts) {
+              const txt = fs.readFileSync(s, "utf8");
+              fs.writeFileSync(path.join(dirKg, s), txt);
+              version[s] = crypto.createHash("sha1").update(txt).digest("hex").slice(0, 8);
+            }
+            const etiquetaPara = (p) => {
+              const rel = path.relative(path.dirname(p), dirKg).split(path.sep).join("/") || ".";
+              return "<script data-persist defer src=\"https://cdn.jsdelivr.net/npm/hanzi-writer@3.7/dist/hanzi-writer.min.js\"></script>" +
+                scripts.map((s) => "<script data-persist src=\"" + rel + "/" + s + "?v=" + version[s] + "\"></script>").join("");
+            };
             const firma = " · Adapted and expanded by Arantxa De Haro · Contacto: <a href=\"mailto:kanjigarden.notif@gmail.com\">kanjigarden.notif@gmail.com</a>";
             let n = 0;
             (function recorrer(dir) {
@@ -958,10 +963,10 @@ jobs:
                 if (e.isDirectory()) recorrer(p);
                 else if (e.name.endsWith(".html")) {
                   const html = fs.readFileSync(p, "utf8");
-                  if (!html.includes("</head>") || html.includes("__kanjiPracticador")) continue;
+                  if (!html.includes("</head>") || html.includes("static/kg/practicador.js")) continue;
                   // Firma en el pie, junto a "Created with Quartz vX © año".
                   const conFirma = html.replace(/(<footer\b[^>]*>\s*<p>[\s\S]*?)(<\/p>)/, "$1" + firma + "$2");
-                  fs.writeFileSync(p, conFirma.replace("</head>", etiqueta + "</head>"));
+                  fs.writeFileSync(p, conFirma.replace("</head>", etiquetaPara(p) + "</head>"));
                   n++;
                 }
               }
