@@ -889,11 +889,32 @@ async function main() {
     if (!enlacesAPorHacer.has(c)) enlacesAPorHacer.set(c, new Set());
     enlacesAPorHacer.get(c).add(desde);
   };
+  // Formas de radical sin ficha propia: enlazan a la ficha de su forma completa (la primera
+  // que exista). Los radicales Kangxi (⼚, ⾷…) y los ideogramas de compatibilidad se
+  // resuelven con NFKC; los del suplemento de radicales y los componentes simplificados
+  // (讠, 钅) no tienen descomposición, así que van en esta tabla.
+  const FORMAS_RADICAL = {
+    "⺅": ["亻", "人"], "⺈": ["𠂊", "刀"], "⺕": ["彐", "彑"], "⺘": ["扌", "手"],
+    "⺜": ["日"], "⺩": ["王", "玉"], "⺮": ["𥫗", "竹"], "⺾": ["艹", "艸"], "⺿": ["艹", "艸"],
+    "⻀": ["艹", "艸"], "⻂": ["衤", "衣"], "⻏": ["阝", "邑"], "⻖": ["阝", "阜"], "⺡": ["氵", "水"],
+    "⺖": ["忄", "心"], "⺨": ["犭", "犬"], "⺪": ["疋"], "⺫": ["罒", "目"], "⺲": ["罒", "网"],
+    "⺶": ["⺶", "羊"], "⻊": ["⻊", "足"], "⻗": ["雨"], "⻞": ["食"], "⻟": ["食"], "⻠": ["飠", "食"],
+    "⺙": ["攵", "攴"], "⺝": ["月"], "⺼": ["月", "肉"], "⻌": ["辶", "辵"], "⻍": ["辶", "辵"], "⻎": ["辶", "辵"],
+    "讠": ["訁", "言"], "钅": ["釒", "金"], "饣": ["飠", "食"], "纟": ["糹", "糸"], "门": ["門"],
+  };
+  const formaCompleta = (c) => {
+    const candidatos = [...(FORMAS_RADICAL[c] || [])];
+    const nfkc = c.normalize("NFKC");
+    if (nfkc !== c) candidatos.push(nfkc);
+    return candidatos.find((x) => x !== c && kanjiConFicha.has(x)) || null;
+  };
   const enlaceKanji = (c, desde) => {
     if (kanjiConFicha.has(c)) {
       apuntarPorHacer(c, desde);
       return `[[kanji/${nombreSeguro(c)}|${c}]]`;
     }
+    const completa = formaCompleta(c);
+    if (completa) return `[[kanji/${nombreSeguro(completa)}|${c}]]`;
     if (!kanjiSinFicha.has(c)) kanjiSinFicha.set(c, new Set());
     kanjiSinFicha.get(c).add(desde);
     return `[${c}](https://en.wiktionary.org/wiki/${encodeURIComponent(c)})`;
