@@ -1,6 +1,6 @@
 // Rellena huecos de la tabla kanji. Solo escribe en celdas vacías: nunca cambia lo que ya hay.
 //   --significados archivo.tsv   «Significado» desde un TSV revisado (kanji<TAB>significado<TAB>fuente)
-//   --lecturas                   «Onyomi» y «Kunyomi» desde Unihan (necesita UNIHAN_DIR)
+//   --lecturas                   «Onyomi» y «Kunyomi» desde Unihan, solo en fichas sin ninguna lectura (necesita UNIHAN_DIR)
 //   --seco                       solo muestra lo que haría
 // Antes de la primera vez: ejecuta supabase/completar.sql en Supabase.
 import fs from "node:fs";
@@ -84,14 +84,16 @@ if (LECTURAS) {
   console.log(`Lecturas ya escritas: ${estilo.kana_n} en kana, ${estilo.romaji_n} en rōmaji · separador más usado: «${estilo.sep}»`);
   if (!estilo.kana) { console.log("::warning::La tabla usa rōmaji en las lecturas: no se escribe nada para no mezclar estilos."); }
   else {
-    let on = 0, kun = 0;
+    // Solo fichas sin ninguna lectura. Un kanji con on'yomi y sin kun'yomi (工, 茶, 院…) lo
+    // tiene así a propósito: Unihan le pondría lecturas arcaicas o que ni son kun.
+    let on = 0, kun = 0, conAlguna = 0;
     for (const f of filas) {
-      const k = valor(f, "Kanji");
-      const l = lecturasJaponesas(unihan.get(k));
-      if (!valor(f, "Onyomi") && l.on.length) { poner(f, "Onyomi", l.on.join(estilo.sep)); on++; }
-      if (!valor(f, "Kunyomi") && l.kun.length) { poner(f, "Kunyomi", l.kun.join(estilo.sep)); kun++; }
+      if (valor(f, "Onyomi") || valor(f, "Kunyomi")) { conAlguna++; continue; }
+      const l = lecturasJaponesas(unihan.get(valor(f, "Kanji")));
+      if (l.on.length) { poner(f, "Onyomi", l.on.join(estilo.sep)); on++; }
+      if (l.kun.length) { poner(f, "Kunyomi", l.kun.join(estilo.sep)); kun++; }
     }
-    console.log(`Lecturas desde Unihan: ${on} on'yomi y ${kun} kun'yomi por escribir (solo en celdas vacías)`);
+    console.log(`Lecturas desde Unihan (solo fichas sin ninguna lectura; ${conAlguna} ya tienen alguna): ${on} on'yomi y ${kun} kun'yomi por escribir`);
   }
 }
 
