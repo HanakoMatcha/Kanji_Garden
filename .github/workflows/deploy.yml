@@ -7,6 +7,10 @@ on:
         description: "Reconstruir aunque las hojas no hayan cambiado"
         type: boolean
         default: false
+      solo_medir:
+        description: "Solo compilar y medir el peso de las páginas, sin publicar"
+        type: boolean
+        default: false
   schedule:
     - cron: '0 4 * * *'
 
@@ -1031,6 +1035,10 @@ jobs:
           echo "Carpetas más pesadas:"
           du -sm public/* | sort -rn | head -8 | awk '{print "  " $2 ": " $1 " MB"}'
           if [ "$bytes" -gt 891289600 ]; then echo "::warning::El sitio pasa de 850 MB: toca decidir si se sigue agregando (límite de GitHub Pages: 1 GB)"; fi
+          # Desglose de qué pesa dentro de cada página (Quartz frente a contenido de la ficha).
+          for c in kanji vocab componentes; do
+            [ -d "public/$c" ] && node scripts/diagnostico_paginas.mjs public "$c" 300 || true
+          done
 
       - name: Empaquetar sitio para GitHub Pages
         uses: actions/upload-pages-artifact@v3
@@ -1039,6 +1047,7 @@ jobs:
 
   desplegar:
     needs: [revisar, construir]
+    if: ${{ !inputs.solo_medir }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
