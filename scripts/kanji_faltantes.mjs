@@ -15,6 +15,8 @@
 // (p. ej. 〇 o formas de radical sin entrada) se listan aparte y no se tocan.
 // Necesita SUPABASE_SECRET_KEY con permiso de INSERT en kanji (supabase/faltantes.sql).
 
+import { leerUnihan, radicalKangxi, radicalYTrazos } from "./unihan.mjs";
+
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://hkobulaglbllhosujlqz.supabase.co";
 const CLAVE = process.env.SUPABASE_SECRET_KEY || "";
 const API = "https://en.wiktionary.org/w/api.php";
@@ -28,6 +30,8 @@ const SECO = args.includes("--seco");
 const SOLO = opcion("--solo");
 const LIMITE = Number(opcion("--limite")) || Infinity;
 const RELACIONES_JOYO = args.includes("--relaciones-joyo");
+// Con UNIHAN_DIR, los que no tienen «Han character» en Wiktionary se toman de Unihan.
+const UNIHAN_DIR = process.env.UNIHAN_DIR || "";
 
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 let ultimaPeticion = 0;
@@ -100,6 +104,29 @@ export function filaDesdeWikitexto(kanji, wikitexto) {
     "IDS (Wikt)": hc.ids || "",
     "Mandarín pinyin (Wikt)": limpiarLectura(zh.m),
     "Cantonés jyutping (Wikt)": limpiarLectura(zh.c),
+  };
+}
+
+// Fila nueva a partir de Unihan, para los caracteres sin entrada en Wiktionary. No se usan
+// los ideogramas de compatibilidad (NFC los cambia por el ideograma normal, que ya existe)
+// ni los bloques de radicales.
+export function filaDesdeUnihan(kanji, d) {
+  if (!d || kanji.normalize("NFC") !== kanji) return null;
+  const cp = kanji.codePointAt(0);
+  if (cp >= 0x2e80 && cp <= 0x2fdf) return null;
+  const rs = radicalYTrazos(d.kRSUnicode);
+  if (!rs) return null;
+  const total = String(d.kTotalStrokes || "").split(" ")[0];
+  return {
+    Kanji: kanji,
+    UNICODE: `U+${cp.toString(16).toUpperCase()}`,
+    "Radical (Wikt)": radicalKangxi(rs.radical),
+    "Nº radical (Wikt)": String(rs.radical),
+    "Trazos extra (Wikt)": String(rs.extra),
+    "Trazos totales (Wikt)": total,
+    "IDS (Wikt)": "",
+    "Mandarín pinyin (Wikt)": (d.kMandarin || "").split(" ").join(", "),
+    "Cantonés jyutping (Wikt)": (d.kCantonese || "").split(" ").join(", "),
   };
 }
 
@@ -197,14 +224,17 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
   objetivo = objetivo.slice(0, LIMITE);
   console.log(`${RELACIONES_JOYO ? "Variantes de Jōyō/Jinmeiyō sin ficha" : "Kanji enlazados sin ficha"}: ${objetivo.length}${SECO ? " (prueba: no se escribe nada)" : ""}`);
 
-  let agregados = 0;
+  const unihan = UNIHAN_DIR ? leerUnihan(UNIHAN_DIR, ["kRSUnicode", "kTotalStrokes", "kMandarin", "kCantonese"]) : null;
+  if (unihan) console.log(`Unihan como respaldo: ${unihan.size} caracteres`);
+  let agregados = 0, deUnihan = 0;
   const sinEntrada = [];
   for (let i = 0; i < objetivo.length; i += LOTE) {
     const lote = objetivo.slice(i, i + LOTE);
     const textos = await wikitextos(lote);
     const nuevas = [];
     for (const k of lote) {
-      const fila = filaDesdeWikitexto(k, textos.get(k));
+      let fila = filaDesdeWikitexto(k, textos.get(k));
+      if (!fila && unihan) { fila = filaDesdeUnihan(k, unihan.get(k)); if (fila) deUnihan++; }
       if (fila && padres.has(k)) fila["Variante de"] = padres.get(k);
       if (fila) nuevas.push(fila); else sinEntrada.push(k);
     }
@@ -213,6 +243,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
     agregados += nuevas.length;
     console.log(`Progreso: ${Math.min(i + LOTE, objetivo.length)}/${objetivo.length} · ${SECO ? "se agregarían" : "agregados"}: ${agregados}`);
   }
-  if (sinEntrada.length) console.log(`Sin «Han character» en Wiktionary (no se agregan, ${sinEntrada.length}): ${sinEntrada.join(" ")}`);
+  if (unihan) console.log(`De ellos, tomados de Unihan (sin entrada en Wiktionary): ${deUnihan}`);
+  if (sinEntrada.length) console.log(`Sin «Han character» en Wiktionary${unihan ? " ni datos en Unihan" : ""} (no se agregan, ${sinEntrada.length}): ${sinEntrada.join(" ")}`);
   console.log("Terminado.");
 }

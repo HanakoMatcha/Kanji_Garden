@@ -41,6 +41,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Descargar Unihan (respaldo para los que no están en Wiktionary)
+        run: |
+          mkdir -p unihan
+          curl -fsSL --retry 3 -o unihan/Unihan.zip https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip && unzip -q -o unihan/Unihan.zip -d unihan || echo "::warning::No se pudo descargar Unihan: solo se usará Wiktionary"
+
       - name: Agregar los kanji que faltan
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -48,6 +53,7 @@ jobs:
           LIMITE: ${{ inputs.limite }}
           ORIGEN: ${{ inputs.origen }}
         run: |
+          [ -f unihan/Unihan_IRGSources.txt ] && export UNIHAN_DIR=unihan
           args=()
           [ "$PRUEBA" = "true" ] && args+=(--seco)
           [ "$ORIGEN" = "variantes-joyo" ] && args+=(--relaciones-joyo)

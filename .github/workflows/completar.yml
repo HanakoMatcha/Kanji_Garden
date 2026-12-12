@@ -1,0 +1,56 @@
+name: Completar datos (significados y lecturas)
+
+# Rellena celdas vacías de la tabla kanji: «Significado» desde scripts/datos/significados_nuevos.tsv
+# (revisado a mano) y «Onyomi»/«Kunyomi» desde Unihan. Nunca cambia lo que ya está escrito.
+# Antes de la primera vez: ejecuta supabase/completar.sql en Supabase.
+on:
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Solo prueba: muestra lo que escribiría, sin escribir nada"
+        type: boolean
+        default: true
+      significados:
+        description: "Significados revisados (scripts/datos/significados_nuevos.tsv)"
+        type: boolean
+        default: true
+      lecturas:
+        description: "Lecturas on/kun desde Unihan"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glifos-wiktionary
+  cancel-in-progress: false
+
+jobs:
+  completar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargar Unihan
+        if: ${{ inputs.lecturas }}
+        run: |
+          mkdir -p unihan
+          curl -fsSL --retry 3 -o unihan/Unihan.zip https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip
+          unzip -q -o unihan/Unihan.zip -d unihan
+      - name: Completar
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          UNIHAN_DIR: unihan
+          PRUEBA: ${{ inputs.prueba }}
+          SIGNIFICADOS: ${{ inputs.significados }}
+          LECTURAS: ${{ inputs.lecturas }}
+        run: |
+          args=()
+          [ "$PRUEBA" = "true" ] && args+=(--seco)
+          [ "$SIGNIFICADOS" = "true" ] && args+=(--significados scripts/datos/significados_nuevos.tsv)
+          [ "$LECTURAS" = "true" ] && args+=(--lecturas)
+          node scripts/completar_datos.mjs "${args[@]}"

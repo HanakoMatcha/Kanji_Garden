@@ -1,0 +1,105 @@
+// Rellena huecos de la tabla kanji. Solo escribe en celdas vacías: nunca cambia lo que ya hay.
+//   --significados archivo.tsv   «Significado» desde un TSV revisado (kanji<TAB>significado<TAB>fuente)
+//   --lecturas                   «Onyomi» y «Kunyomi» desde Unihan (necesita UNIHAN_DIR)
+//   --seco                       solo muestra lo que haría
+// Antes de la primera vez: ejecuta supabase/completar.sql en Supabase.
+import fs from "node:fs";
+import { leerUnihan, lecturasJaponesas } from "./unihan.mjs";
+
+const SUPABASE_URL = process.env.SUPABASE_URL || "https://hkobulaglbllhosujlqz.supabase.co";
+const CLAVE = process.env.SUPABASE_SECRET_KEY || "";
+const UNIHAN_DIR = process.env.UNIHAN_DIR || "";
+const args = process.argv.slice(2);
+const opcion = (n) => { const i = args.indexOf(n); return i === -1 ? null : args[i + 1]; };
+const SECO = args.includes("--seco");
+const ARCHIVO_SIG = opcion("--significados");
+const LECTURAS = args.includes("--lecturas");
+
+const valor = (fila, n) => (fila[n] == null ? "" : String(fila[n]).trim());
+
+async function leerKanji() {
+  const filas = [];
+  for (let desde = 0; ; desde += 1000) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/kanji?select=*&order=id`, {
+      headers: { apikey: CLAVE, Range: `${desde}-${desde + 999}`, "Range-Unit": "items" },
+    });
+    if (!res.ok) throw new Error(`Supabase HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const lote = await res.json();
+    filas.push(...lote);
+    if (lote.length < 1000) break;
+  }
+  return filas;
+}
+
+async function guardar(id, cambios) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/kanji?id=eq.${id}`, {
+    method: "PATCH",
+    headers: { apikey: CLAVE, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify(cambios),
+  });
+  if (res.status === 401 || res.status === 403) throw new Error(`Supabase no deja escribir (HTTP ${res.status}): ejecuta antes supabase/completar.sql.`);
+  if (!res.ok) throw new Error(`Supabase HTTP ${res.status} al guardar id ${id}: ${(await res.text()).slice(0, 200)}`);
+}
+
+// Separador y escritura de las lecturas que ya hay en la tabla, para escribir igual.
+function estiloLecturas(filas) {
+  const seps = { "、": 0, ", ": 0, "，": 0, "・": 0, " / ": 0, "; ": 0 };
+  let kana = 0, romaji = 0;
+  for (const f of filas) for (const col of ["Onyomi", "Kunyomi"]) {
+    const v = valor(f, col);
+    if (!v) continue;
+    for (const s of Object.keys(seps)) if (v.includes(s)) seps[s]++;
+    if (/[぀-ヿ]/.test(v)) kana++; else if (/[a-z]/i.test(v)) romaji++;
+  }
+  const sep = Object.entries(seps).sort((a, b) => b[1] - a[1])[0];
+  return { sep: sep[1] > 0 ? sep[0] : "、", kana: kana >= romaji, kana_n: kana, romaji_n: romaji };
+}
+
+if (!CLAVE) { console.error("Falta SUPABASE_SECRET_KEY."); process.exit(1); }
+if (!ARCHIVO_SIG && !LECTURAS) { console.error("Indica --significados archivo.tsv y/o --lecturas."); process.exit(1); }
+const filas = await leerKanji();
+const porKanji = new Map(filas.map((f) => [valor(f, "Kanji"), f]));
+const cambios = new Map(); // id → {columna: valor}
+const poner = (fila, col, v) => { if (!cambios.has(fila.id)) cambios.set(fila.id, { kanji: valor(fila, "Kanji"), datos: {} }); cambios.get(fila.id).datos[col] = v; };
+
+if (ARCHIVO_SIG) {
+  const lineas = fs.readFileSync(ARCHIVO_SIG, "utf8").split("\n").slice(1).filter((l) => l.trim());
+  let n = 0, ocupadas = 0, sinFicha = 0;
+  for (const l of lineas) {
+    const [k, sig] = l.split("\t").map((x) => (x || "").trim());
+    if (!k || !sig) continue;
+    const f = porKanji.get(k);
+    if (!f) { sinFicha++; continue; }
+    if (valor(f, "Significado")) { ocupadas++; continue; }
+    poner(f, "Significado", sig);
+    n++;
+  }
+  console.log(`Significados: ${n} por escribir · ya tenían significado: ${ocupadas} · sin ficha: ${sinFicha}`);
+}
+
+if (LECTURAS) {
+  if (!UNIHAN_DIR) { console.error("Falta UNIHAN_DIR (carpeta con los Unihan_*.txt)."); process.exit(1); }
+  const unihan = leerUnihan(UNIHAN_DIR, ["kJapanese", "kJapaneseOn", "kJapaneseKun"]);
+  const estilo = estiloLecturas(filas);
+  console.log(`Lecturas ya escritas: ${estilo.kana_n} en kana, ${estilo.romaji_n} en rōmaji · separador más usado: «${estilo.sep}»`);
+  if (!estilo.kana) { console.log("::warning::La tabla usa rōmaji en las lecturas: no se escribe nada para no mezclar estilos."); }
+  else {
+    let on = 0, kun = 0;
+    for (const f of filas) {
+      const k = valor(f, "Kanji");
+      const l = lecturasJaponesas(unihan.get(k));
+      if (!valor(f, "Onyomi") && l.on.length) { poner(f, "Onyomi", l.on.join(estilo.sep)); on++; }
+      if (!valor(f, "Kunyomi") && l.kun.length) { poner(f, "Kunyomi", l.kun.join(estilo.sep)); kun++; }
+    }
+    console.log(`Lecturas desde Unihan: ${on} on'yomi y ${kun} kun'yomi por escribir (solo en celdas vacías)`);
+  }
+}
+
+let hechos = 0;
+for (const [id, { kanji, datos }] of cambios) {
+  if (SECO) { if (hechos < 400) console.log(`  ${kanji}  ${Object.entries(datos).map(([c, v]) => `${c}: ${v}`).join(" · ")}`); }
+  else await guardar(id, datos);
+  hechos++;
+  if (!SECO && hechos % 500 === 0) console.log(`Progreso: ${hechos}/${cambios.size}`);
+}
+console.log(`${SECO ? "Se cambiarían" : "Fichas actualizadas"}: ${hechos}${SECO ? " (prueba: no se escribió nada)" : ""}`);

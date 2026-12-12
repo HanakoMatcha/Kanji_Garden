@@ -129,9 +129,33 @@ jobs:
           rm -rf public/*
           rm -rf .quartz-cache
 
+      - name: Mes actual (clave de la caché de Unihan)
+        id: mes_unihan
+        run: echo "mes=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      # Unihan (registros históricos y estándares de cada kanji). Se renueva una vez al mes.
+      - name: Recuperar Unihan de la caché
+        id: cache-unihan
+        uses: actions/cache@v4
+        with:
+          path: unihan
+          key: unihan-${{ steps.mes_unihan.outputs.mes }}
+
+      - name: Descargar Unihan
+        if: steps.cache-unihan.outputs.cache-hit != 'true'
+        run: |
+          # Si falla, no se crea la carpeta (así la caché no guarda una copia vacía).
+          if curl -fsSL --retry 3 -o /tmp/Unihan.zip https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip; then
+            mkdir -p unihan
+            unzip -q -o /tmp/Unihan.zip Unihan_DictionaryIndices.txt Unihan_IRGSources.txt -d unihan
+          else
+            echo "::warning::No se pudo descargar Unihan: las fichas salen sin registros históricos"
+          fi
+
       - name: Descargar de Supabase y generar Markdown
         run: node build_test.js
         env:
+          UNIHAN_DIR: unihan
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
 

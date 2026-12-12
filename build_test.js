@@ -624,6 +624,55 @@ const trazosHanziWriter = (() => {
 })();
 const sinPracticador = [];
 
+// Registros históricos y estándares nacionales, desde Unihan (si el deploy lo descargó en
+// UNIHAN_DIR). Kangxi «1029.130» = página 1029, carácter 13; Hanyu Da Zidian «53211.080» =
+// tomo 5, página 3211; Guangyun «314.27» = página 314; Dai Kan-Wa = número de entrada.
+const registrosUnihan = (() => {
+  const dir = process.env.UNIHAN_DIR;
+  if (!dir) return null;
+  try {
+    const mapa = new Map();
+    const campos = new Set(["kKangXi", "kHanYu", "kSBGY", "kMorohashi"]);
+    for (const archivo of ["Unihan_DictionaryIndices.txt", "Unihan_IRGSources.txt"]) {
+      for (const linea of fs.readFileSync(path.join(dir, archivo), "utf8").split("\n")) {
+        if (!linea.startsWith("U+")) continue;
+        const [cp, campo, v] = linea.split("\t");
+        if (!v) continue;
+        const irg = /^kIRG_(\w+)Source$/.exec(campo);
+        if (!campos.has(campo) && !irg) continue;
+        const c = String.fromCodePoint(parseInt(cp.slice(2), 16));
+        if (!mapa.has(c)) mapa.set(c, { estandares: [] });
+        if (irg) mapa.get(c).estandares.push(irg[1]);
+        else mapa.get(c)[campo] = v.trim().split(" ")[0];
+      }
+    }
+    console.log(`Registros históricos de Unihan: ${mapa.size} caracteres`);
+    return mapa;
+  } catch (e) {
+    console.log(`::warning::No se pudieron leer los registros de Unihan: ${e.message}`);
+    return null;
+  }
+})();
+const NOMBRES_ESTANDAR = { G: "China", H: "Hong Kong", J: "Japón", K: "Corea del Sur", KP: "Corea del Norte", M: "Macao", T: "Taiwán", V: "Vietnam", U: "Unicode", UK: "Reino Unido", S: "SAT (budismo)" };
+function lineasRegistros(c) {
+  const r = registrosUnihan && registrosUnihan.get(c);
+  if (!r) return [];
+  const partes = [];
+  const kx = /^(\d{4})\.(\d{2})(\d)$/.exec(r.kKangXi || "");
+  if (kx) partes.push(`Kangxi (p. ${Number(kx[1])}${kx[3] === "1" ? ", posición virtual" : `, n.º ${Number(kx[2])}`})`);
+  const hy = /^(\d)(\d{4})\.\d{3}$/.exec(r.kHanYu || "");
+  if (hy) partes.push(`Hanyu Da Zidian (t. ${hy[1]}, p. ${Number(hy[2])})`);
+  const gy = /^(\d{3})\.\d{2}$/.exec(r.kSBGY || "");
+  if (gy) partes.push(`Guangyun (p. ${Number(gy[1])})`);
+  const mh = /^(\d+)('*)/.exec(r.kMorohashi || "");
+  if (mh) partes.push(`Dai Kan-Wa Jiten (n.º ${Number(mh[1])}${mh[2]})`);
+  const lineas = [];
+  if (partes.length) lineas.push(`**Registros históricos:** ${partes.join(" · ")}`);
+  const est = [...new Set(r.estandares)].sort().map((e) => NOMBRES_ESTANDAR[e] || e);
+  if (est.length) lineas.push(`**Estándares que lo incluyen:** ${est.join(", ")}`);
+  return lineas;
+}
+
 // Contenedor semántico puro: el script global se encargará de HanziWriter
 function seccionPracticadorKanji(caracter) {
   if (trazosHanziWriter && !trazosHanziWriter.has(caracter)) {
@@ -1093,6 +1142,7 @@ ${[
   `**Unicode:** ${infoUnicode.codigo}`,
   `**Bloque Unicode:** ${infoUnicode.bloque}${infoUnicode.plano ? ` · ${infoUnicode.plano}` : ""}`,
   `**Composición del glifo:** ${composicionGlifo || "—"}`,
+  ...lineasRegistros(kanji),
 ].filter(Boolean).join("\n\n")}
 ${seccionRelacionados(kanji)}
 ---
