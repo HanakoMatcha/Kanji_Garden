@@ -46,7 +46,7 @@ jobs:
           huella=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
             -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}' \
             | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'scripts/adelgazar_paginas.mjs', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -119,7 +119,7 @@ jobs:
       - name: Instalar dependencias del proyecto
         run: |
           npm ci --prefer-offline --no-audit --no-fund || npm install --no-audit --no-fund
-          npm install --no-save --no-audit --no-fund kuromoji@0.1.2 hanzi-writer-data@2.0
+          npm install --no-save --no-audit --no-fund kuromoji@0.1.2 hanzi-writer-data@2.0 svgo@3
 
       - name: Limpiar contenido previo para modo test
         run: |
@@ -984,6 +984,9 @@ jobs:
             console.log("Practicador inyectado en " + n + " páginas");
             if (n === 0) process.exit(1);
           '
+
+      - name: Adelgazar el HTML (íconos minificados, una sola hoja de estilos, sin listados ocultos)
+        run: node scripts/adelgazar_paginas.mjs public
 
       - name: Optimizar tamano de contentIndex.json
         run: |
