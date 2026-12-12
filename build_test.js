@@ -608,17 +608,36 @@ ${htmlRad}
   </div>`;
 }
 
+// Caracteres con datos de trazo en HanziWriter (paquete hanzi-writer-data, el mismo que lee
+// del CDN en el navegador). Sin datos, el practicador se queda en blanco: no se pone.
+// Si el paquete no está instalado, se pone en todas las fichas como antes.
+const trazosHanziWriter = (() => {
+  try {
+    const dir = path.join("node_modules", "hanzi-writer-data");
+    const set = new Set(fs.readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "package.json").map((f) => f.slice(0, -5)));
+    console.log(`Datos de trazo de HanziWriter: ${set.size} caracteres`);
+    return set;
+  } catch (e) {
+    console.log("::warning::No se encontró hanzi-writer-data: el practicador se pone en todas las fichas");
+    return null;
+  }
+})();
+const sinPracticador = [];
+
 // Contenedor semántico puro: el script global se encargará de HanziWriter
 function seccionPracticadorKanji(caracter) {
+  if (trazosHanziWriter && !trazosHanziWriter.has(caracter)) {
+    sinPracticador.push(caracter);
+    return "";
+  }
   return `
 ## Práctica de trazo
-<div class="kanji-quiz-container" data-kanji="${caracter}" style="display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 1.5rem 0; padding: 1.2rem; background: rgba(0,0,0,0.03); border: 1px solid var(--lightgray); border-radius: 8px;">
-  <div class="kanji-writer-target" style="border: 2px solid var(--gray); border-radius: 8px; box-shadow: inset 0 0 10px rgba(0,0,0,0.04); position: relative; width: 180px; height: 180px;"></div>
-
-  <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
-    <button type="button" class="btn-quiz-start" style="padding: 6px 14px; border-radius: 4px; border: 1px solid var(--secondary); background: var(--secondary); color: var(--light); cursor: pointer; font-size: 0.85rem; font-weight: bold;">Trazar</button>
-    <button type="button" class="btn-quiz-animate" style="padding: 6px 14px; border-radius: 4px; border: 1px solid var(--gray); background: transparent; color: var(--dark); cursor: pointer; font-size: 0.85rem;">Ver orden</button>
-    <button type="button" class="btn-quiz-reset" style="padding: 6px 14px; border-radius: 4px; border: 1px solid var(--gray); background: transparent; color: var(--dark); cursor: pointer; font-size: 0.85rem;">Limpiar</button>
+<div class="kanji-quiz-container" data-kanji="${caracter}">
+  <div class="kanji-writer-target"></div>
+  <div class="kanji-quiz-botones">
+    <button type="button" class="btn-quiz-start">Trazar</button>
+    <button type="button" class="btn-quiz-animate">Ver orden</button>
+    <button type="button" class="btn-quiz-reset">Limpiar</button>
   </div>
 </div>
 `;
@@ -1599,6 +1618,11 @@ ${["n5", "n4", "n3", "n2", "n1"]
     Array.from(kanjiBloquesRaros)
       .sort((x, y) => orden.indexOf(x[0]) - orden.indexOf(y[0]))
       .forEach(([b, lista]) => console.log(`  ${b} (${lista.length}): ${lista.join(" · ")}`));
+  }
+  if (trazosHanziWriter) {
+    console.log(`Fichas sin práctica de trazo (HanziWriter no tiene sus trazos): ${sinPracticador.length}`);
+    const ejemplos = sinPracticador.slice(0, 80);
+    if (ejemplos.length) console.log(`  Ejemplos: ${ejemplos.join(" ")}`);
   }
   if (kanjiSinFicha.size) {
     console.log(`Kanji enlazados sin ficha (${kanjiSinFicha.size}), enlazan a Wiktionary (los más enlazados primero):`);
