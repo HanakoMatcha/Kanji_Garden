@@ -23,6 +23,8 @@ concurrency:
 
 env:
   QUARTZ_REF: 97a2d05f80c4c50534959b1d0d41cc4b3895625e
+  # Versión de las fuentes Jigmo (https://github.com/kamichikoichi/jigmo, carpeta docs).
+  JIGMO_VERSION: "20250912"
 
 jobs:
   revisar:
@@ -46,7 +48,7 @@ jobs:
           huella=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
             -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}' \
             | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'scripts/adelgazar_paginas.mjs', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -1013,6 +1015,34 @@ jobs:
             console.log("Practicador inyectado en " + n + " páginas");
             if (n === 0) process.exit(1);
           '
+
+      # Jigmo (CC0): fuente de respaldo para los kanji raros que el sistema de quien visita no
+      # tenga. Troceada en woff2 con unicode-range; se regenera solo si cambia la versión o el script.
+      - name: Recuperar las fuentes Jigmo de la caché
+        id: cache-jigmo
+        uses: actions/cache@v4
+        with:
+          path: jigmo-web
+          key: jigmo-${{ env.JIGMO_VERSION }}-${{ hashFiles('scripts/fuentes_jigmo.py') }}
+
+      - name: Trocear las fuentes Jigmo
+        if: steps.cache-jigmo.outputs.cache-hit != 'true'
+        run: |
+          if curl -fsSL --retry 3 -o /tmp/jigmo.zip "https://raw.githubusercontent.com/kamichikoichi/jigmo/main/docs/Jigmo-${JIGMO_VERSION}.zip"; then
+            mkdir -p /tmp/jigmo && unzip -q -o /tmp/jigmo.zip -d /tmp/jigmo
+            pip install -q fonttools brotli
+            python3 scripts/fuentes_jigmo.py /tmp/jigmo jigmo-web.tmp && cp /tmp/jigmo/LICENSE.txt jigmo-web.tmp/ && mv jigmo-web.tmp jigmo-web
+          else
+            echo "::warning::No se pudo descargar Jigmo: los kanji raros dependen de las fuentes de cada sistema"
+          fi
+
+      - name: Enganchar Jigmo a la hoja de estilos
+        run: |
+          if [ -f jigmo-web/jigmo.css ]; then
+            mkdir -p public/static/jigmo
+            cp jigmo-web/* public/static/jigmo/
+            node scripts/jigmo_css.mjs public static/jigmo
+          fi
 
       - name: Adelgazar el HTML (íconos minificados, una sola hoja de estilos, sin listados ocultos)
         run: node scripts/adelgazar_paginas.mjs public

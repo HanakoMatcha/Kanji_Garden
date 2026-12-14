@@ -26,7 +26,7 @@
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--light); color: var(--dark); line-height: 1.5;
-    font-family: "Source Sans Pro", system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    font-family: "Source Sans Pro", system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif, Jigmo;
   }
   .envoltorio { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
   header { border-bottom: 1px solid var(--lightgray); }
@@ -102,6 +102,8 @@
   .pendientes .pend.hecho .principal::after { content: " ✓"; font-size: .9rem; color: var(--secondary); }
 </style>
 <!-- Colores y estética de cuaderno del blog (los mismos que el sitio): para la vista previa. -->
+<!-- Jigmo: kanji raros que el sistema no tenga (solo baja los trozos que hagan falta). -->
+<link rel="stylesheet" href="../static/jigmo/jigmo.css">
 <link rel="stylesheet" href="formato.css">
 <link rel="stylesheet" href="cuaderno.css">
 </head>
