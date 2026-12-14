@@ -142,9 +142,9 @@ const BLOQUES_UNICODE = [
   [0x2b740, 0x2b81f, "Extensión D", "Plano 2 (SIP)", "d", "Ext. D"],
   [0x2b820, 0x2ceaf, "Extensión E", "Plano 2 (SIP)", "e", "Ext. E"],
   [0x2ceb0, 0x2ebef, "Extensión F", "Plano 2 (SIP)", "f", "Ext. F"],
-  [0x2ebf0, 0x2ee5f, "Extensión I", "Plano 2 (SIP)", "i", "Ext. I"],
   [0x30000, 0x3134f, "Extensión G", "Plano 3 (TIP)", "g", "Ext. G"],
   [0x31350, 0x323af, "Extensión H", "Plano 3 (TIP)", "h", "Ext. H"],
+  [0x2ebf0, 0x2ee5f, "Extensión I", "Plano 2 (SIP)", "i", "Ext. I"],
   [0x323b0, 0x3347f, "Extensión J", "Plano 3 (TIP)", "j", "Ext. J"],
   [0xf900, 0xfaff, "Ideogramas de compatibilidad", "Plano 0 (BMP)", "compat", "Compatibilidad"],
   [0x2f800, 0x2fa1f, "Suplemento de ideogramas de compatibilidad", "Plano 2 (SIP)", "compat", "Compatibilidad"],
@@ -153,7 +153,7 @@ const BLOQUES_UNICODE = [
   [0x31c0, 0x31ef, "Trazos CJK", "Plano 0 (BMP)", "otros", "Otros"],
   [0x3000, 0x303f, "Símbolos y puntuación CJK", "Plano 0 (BMP)", "otros", "Otros"],
 ];
-const ORDEN_BLOQUES = ["uro", "a", "b", "c", "d", "e", "f", "i", "g", "h", "j", "compat", "radicales", "otros"];
+const ORDEN_BLOQUES = ["uro", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "compat", "radicales", "otros"];
 function bloqueUnicode(caracter) {
   const cp = String(caracter).codePointAt(0);
   const codigo = `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
