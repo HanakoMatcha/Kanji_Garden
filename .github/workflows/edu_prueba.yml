@@ -14,7 +14,7 @@ permissions:
 jobs:
   consultar:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,4 +23,6 @@ jobs:
       - name: Pendientes publicados en el editor
         run: curl -fsSL --retry 3 -o pendientes.json https://hanakomatcha.github.io/Kanji_Garden/editor/pendientes.json
       - name: Consultar 教育百科
-        run: node scripts/edu_consultar.mjs pendientes.json 𣎵
+        env:
+          EDU_DESDE: "21"
+        run: node scripts/edu_consultar.mjs pendientes.json

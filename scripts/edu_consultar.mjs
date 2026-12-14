@@ -6,6 +6,7 @@
 // No escribe nada en Supabase.
 //
 // Uso: node scripts/edu_consultar.mjs <pendientes.json o -> [caracteres extra…]
+// EDU_DESDE=n salta los n primeros (para seguir tras una pausa); EDU_PAUSA=ms entre consultas.
 import fs from "fs";
 
 const [fuente, ...extra] = process.argv.slice(2);
@@ -18,6 +19,8 @@ if (fuente && fuente !== "-" && fs.existsSync(fuente)) {
   lista = [...p.sinSignificado.map((x) => [x.c, "sin significado"]), ...p.sinFicha.map((x) => [x.c, "sin ficha"])];
 }
 lista.push(...extra.map((c) => [c, "extra"]));
+lista = lista.slice(+process.env.EDU_DESDE || 0);
+const PAUSA = +process.env.EDU_PAUSA || 10000;
 
 const aLineas = (h) =>
   h.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, "")
@@ -52,15 +55,24 @@ function analizar(lineas) {
 }
 
 const filas = [];
+const pedir = (c) =>
+  fetch(`${BASE}/Entry/Detail?title=${encodeURIComponent(c)}`, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; kanji-garden-consulta)" },
+  });
+let pausas = 0;
 for (const [c, motivo] of lista) {
-  await esperar(2000);
+  await esperar(PAUSA);
   let estado = "";
   try {
-    const r = await fetch(`${BASE}/Entry/Detail?title=${encodeURIComponent(c)}`, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; kanji-garden-consulta)" },
-    });
+    let r = await pedir(c);
+    // Si pide parar: una sola espera larga y un reintento; si insiste, se acaba aquí.
+    if (r.status === 429 && pausas++ === 0) {
+      console.log(`429 en ${c}: espero 3 minutos…`);
+      await esperar(180000);
+      r = await pedir(c);
+    }
     estado = r.status;
-    if (r.status === 429) { console.log("429: el sitio pide parar. Me detengo aquí."); break; }
+    if (r.status === 429) { console.log(`429 otra vez en ${c} (n.º ${filas.length + 1}): me detengo aquí.`); break; }
     if (!r.ok) { filas.push({ c, motivo, estado }); continue; }
     filas.push({ c, motivo, estado, ...analizar(aLineas(await r.text())) });
   } catch (e) {
