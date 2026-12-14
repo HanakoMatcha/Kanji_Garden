@@ -28,3 +28,11 @@ jobs:
           done
           echo "Trozo de la ext. J:"; curl -sS -o /dev/null -w "%{http_code} %{size_download} B %{content_type}\n" "$B/static/jigmo/j0332.woff2"
           curl -sS -o /dev/null -w "jigmo.css: %{http_code}\n" "$B/static/jigmo/jigmo.css"
+
+      - name: Ficha rota y app offline en el sitio publicado
+        run: |
+          B=https://hanakomatcha.github.io/Kanji_Garden
+          curl -sS -o /dev/null -w "kanji/%%EF%%BF%%BD%%EF%%BF%%BD: %{http_code}\n" "$B/kanji/%EF%BF%BD%EF%BF%BD"
+          curl -sS -o /dev/null -w "kanji/𣍦: %{http_code}\n" "$B/kanji/%F0%A3%8D%A6"
+          curl -fsS "$B/offline/indice.json" | grep -o '"generado": *"[^"]*"'
+          curl -fsS "$B/offline/kanji-resto.json" | grep -c 'EF%BF%BD\|\\ufffd\|�' || true
