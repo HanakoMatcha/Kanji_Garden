@@ -492,7 +492,9 @@
       // Lo marcado se recuerda mientras el panel se repinta (el avance lo repinta a menudo).
       if (!seleccion) {
         seleccion = {};
-        indice.paquetes.forEach(function (p) { seleccion[p.id] = !!a.paquetes[p.id] || p.id === "base"; });
+        // Marcados: lo ya descargado y lo que se está bajando.
+        var pend = a.pendiente || [];
+        indice.paquetes.forEach(function (p) { seleccion[p.id] = !!a.paquetes[p.id] || pend.indexOf(p.id) !== -1 || p.id === "base"; });
       }
       var todos = indice.paquetes.every(function (p) { return seleccion[p.id]; });
       indice.paquetes.forEach(function (p) {
