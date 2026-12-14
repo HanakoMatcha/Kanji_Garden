@@ -9,7 +9,7 @@
 //
 // Las páginas se guardan con una clave sin «.html» ni «index», para que «kanji/日»,
 // «kanji/日.html» y la petición de Quartz al navegar sean la misma.
-const VERSION = "kg-sw-3";
+const VERSION = "kg-sw-4";
 const PAQUETES = "kg-paquetes";
 const VISITAS = "kg-visitas";
 const EXTERNOS = "kg-externos";
@@ -44,7 +44,14 @@ const CODIGO = /\/(static\/kg\/[^/]+\.js|estilos(-[0-9a-f]+)?\.css|manifest\.web
 async function primeroRed(req, k) {
   const guardado = async () => (await (await caches.open(PAQUETES)).match(k)) || (await (await caches.open(VISITAS)).match(k));
   try {
-    const res = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("lento")), 4000))]);
+    let res = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("lento")), 4000))]);
+    // Páginas guardadas antes de que la hoja se llamara siempre «estilos.css» piden la de nombre
+    // con huella, que ya no existe: se les da la actual.
+    if (res.status === 404 && /\/estilos-[0-9a-f]+\.css$/.test(new URL(req.url).pathname)) {
+      const actual = self.location.origin + BASE + "estilos.css";
+      return (await caches.match(actual)) || fetch(actual);
+    }
+    if (!res.ok) { const g = await guardado(); if (g) return g; }
     if (res.ok && res.type === "basic" && !res.redirected) {
       const copia = res.clone();
       (await caches.open((await (await caches.open(PAQUETES)).match(k)) ? PAQUETES : VISITAS)).put(k, copia);

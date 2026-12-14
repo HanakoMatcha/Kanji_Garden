@@ -431,8 +431,12 @@
   function borrarTodo() {
     var a = ajustes();
     a.paquetes = {};
+    delete a.pendiente;
     guardarAjustes(a);
-    return Promise.all([caches.delete(PAQUETES), caches.delete(META)]).then(function () { pintarPanel(); });
+    // También lo visitado: así no queda ninguna página vieja; la página se recarga desde la red.
+    return detenerSegundoPlano().then(function () {
+      return Promise.all([caches.delete(PAQUETES), caches.delete(META), caches.delete("kg-visitas")]);
+    }).then(function () { location.reload(); });
   }
 
   // ------------------------------------------------------------------ interfaz
@@ -502,7 +506,7 @@
         '<button type="button" class="kg-off-btn prim" data-accion="bajar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Descargar seleccionados</button>" +
         '<button type="button" class="kg-off-btn" data-accion="marcar"' + (trabajando || segundoPlano ? " disabled" : "") + ">" + (todos ? "Desmarcar todo" : "Marcar todo") + "</button>" +
         (trabajando || segundoPlano ? '<button type="button" class="kg-off-btn peligro" data-accion="detener">⏹ Detener la descarga</button>' : "") +
-        (Object.keys(a.paquetes).length ? '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Borrar lo descargado</button>" : "") +
+        '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Borrar lo descargado</button>" +
         "</div>";
       if (a.ultimaRevision) h += '<p class="kg-off-nota">Última revisión: ' + new Date(a.ultimaRevision).toLocaleString() + "</p>";
     }
