@@ -1,0 +1,338 @@
+// Kanji Garden sin conexión: registra el service worker (pwa/sw.js), pone un botón 📥 junto
+// al de modo oscuro y abre el panel para descargar paquetes y mantenerlos al día.
+// Se inyecta en el <head> de todas las páginas desde deploy.yml, como los demás scripts.
+//
+// Paquetes: public/offline/indice.json y public/offline/<id>.json (los escribe
+// scripts/paquetes_offline.mjs en cada compilación, con la huella de cada archivo).
+// Al sincronizar solo se baja lo que cambió y se borra lo que ya no existe.
+(function () {
+  if (window.__kgOffline || !("serviceWorker" in navigator) || !("caches" in window)) return;
+  window.__kgOffline = true;
+
+  var guion = document.currentScript && document.currentScript.src;
+  var BASE = guion ? guion.replace(/static\/kg\/offline\.js.*$/, "") : location.origin + "/";
+  var RUTA_BASE = new URL(BASE).pathname;
+  var PAQUETES = "kg-paquetes", EXTERNOS = "kg-externos", META = "kg-meta";
+  var HORAS_ENTRE_REVISIONES = 24;
+  var SIMULTANEAS = 6;
+  var AJUSTES = "kg-offline";
+
+  function ajustes() {
+    try { return Object.assign({ paquetes: {}, datosMoviles: false, ultimaRevision: 0 }, JSON.parse(localStorage.getItem(AJUSTES) || "{}")); }
+    catch (e) { return { paquetes: {}, datosMoviles: false, ultimaRevision: 0 }; }
+  }
+  function guardarAjustes(a) { try { localStorage.setItem(AJUSTES, JSON.stringify(a)); } catch (e) {} }
+
+  // La misma clave que usa sw.js: sin «.html», «index» ni parámetros.
+  function clave(url) {
+    var u = new URL(url, location.href);
+    var ruta = decodeURIComponent(u.pathname).normalize("NFC");
+    if (ruta.slice(-5) === ".html") ruta = ruta.slice(0, -5);
+    if (ruta.slice(-6) === "/index") ruta = ruta.slice(0, -5);
+    return u.origin + ruta;
+  }
+  function urlDe(ruta) { return BASE + ruta.split("/").map(encodeURIComponent).join("/"); }
+
+  // ------------------------------------------------------------------ service worker
+  navigator.serviceWorker.register(BASE + "sw.js", { scope: RUTA_BASE }).catch(function (e) {
+    console.warn("Kanji Garden: no se pudo registrar el modo sin conexión", e);
+  });
+
+  var avisoInstalar = null;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); avisoInstalar = e; pintarPanel(); });
+
+  // ------------------------------------------------------------------ datos
+  var indice = null;
+  function leerIndice() {
+    return fetch(BASE + "offline/indice.json?kg-sync=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { indice = d; return d; });
+  }
+  function leerMeta(id) {
+    return caches.open(META).then(function (c) { return c.match("meta/" + id); })
+      .then(function (r) { return r ? r.json() : {}; });
+  }
+  function guardarMeta(id, meta) {
+    return caches.open(META).then(function (c) {
+      return c.put("meta/" + id, new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
+    });
+  }
+  function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+  function enDatosMoviles() { var c = navigator.connection; return !!(c && c.type === "cellular"); }
+
+  // ------------------------------------------------------------------ sincronización
+  var trabajando = false, progreso = null;
+
+  // Baja (o pone al día) los paquetes indicados. Si se corta, la próxima vez sigue donde quedó.
+  function sincronizar(ids, silencioso) {
+    if (trabajando) return Promise.resolve();
+    trabajando = true;
+    progreso = { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, texto: "Revisando…", silencioso: !!silencioso };
+    pintarProgreso();
+    var a = ajustes();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    return leerIndice().then(function (ind) {
+      var porId = {};
+      ind.paquetes.forEach(function (p) { porId[p.id] = p; });
+      var lista = ids.filter(function (id) { return porId[id]; });
+      var tareas = [];
+      // 1) Qué falta o cambió en cada paquete.
+      return lista.reduce(function (cadena, id) {
+        return cadena.then(function () {
+          return Promise.all([
+            fetch(BASE + "offline/" + id + ".json?kg-sync=" + porId[id].huella, { cache: "no-store" }).then(function (r) { return r.json(); }),
+            leerMeta(id),
+          ]).then(function (par) {
+            var paquete = par[0], meta = par[1], nuevo = {};
+            paquete.archivos.forEach(function (f) {
+              nuevo[f[0]] = f[1];
+              if (meta[f[0]] !== f[1]) tareas.push({ id: id, ruta: f[0], huella: f[1], bytes: f[2] || 0 });
+            });
+            (paquete.externos || []).forEach(function (u) {
+              nuevo["@" + u] = "x";
+              if (!meta["@" + u]) tareas.push({ id: id, externo: u, bytes: 3000 });
+            });
+            var borrar = Object.keys(meta).filter(function (k) { return !(k in nuevo) && k.charAt(0) !== "@"; });
+            return caches.open(PAQUETES).then(function (c) {
+              return Promise.all(borrar.map(function (r) { return c.delete(clave(urlDe(r))); }));
+            }).then(function () {
+              // Lo que se quedó igual o se borró ya está al día en la meta.
+              var meta2 = {};
+              Object.keys(meta).forEach(function (k) { if (k in nuevo && meta[k] === nuevo[k]) meta2[k] = meta[k]; });
+              metas[id] = meta2;
+            });
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        progreso.total = tareas.length;
+        progreso.totalBytes = tareas.reduce(function (s, t) { return s + t.bytes; }, 0);
+        progreso.texto = tareas.length ? "Descargando…" : "Ya estaba al día.";
+        pintarProgreso();
+        return bajar(tareas);
+      }).then(function () {
+        return Promise.all(lista.map(function (id) { return guardarMeta(id, metas[id]); }));
+      }).then(function () {
+        a = ajustes();
+        lista.forEach(function (id) { a.paquetes[id] = { huella: porId[id].huella, fecha: Date.now() }; });
+        a.ultimaRevision = Date.now();
+        guardarAjustes(a);
+        progreso.texto = progreso.fallos
+          ? "Listo, con " + progreso.fallos + " archivos que no se pudieron bajar (se reintentan en la próxima revisión)."
+          : (progreso.total ? "✓ Listo sin conexión." : "✓ Ya estaba al día.");
+      });
+    }).catch(function (e) {
+      progreso.texto = "No se pudo completar: " + e.message + ". Se retomará donde quedó.";
+    }).then(function () {
+      trabajando = false;
+      pintarProgreso();
+      pintarPanel();
+    });
+  }
+
+  var metas = {};
+  function bajar(tareas) {
+    var i = 0, desdeGuardado = 0;
+    return caches.open(PAQUETES).then(function (paq) {
+      return caches.open(EXTERNOS).then(function (ext) {
+        function siguiente() {
+          if (i >= tareas.length) return Promise.resolve();
+          var t = tareas[i++];
+          var trabajo = t.externo
+            ? ext.match(t.externo).then(function (ya) {
+                if (ya) return;
+                return fetch(t.externo, { mode: "cors" }).then(function (r) { if (r.ok) return ext.put(t.externo, r); throw new Error(r.status); });
+              }).then(function () { metas[t.id]["@" + t.externo] = "x"; })
+            : fetch(urlDe(t.ruta) + "?kg-sync=" + t.huella, { cache: "no-store" }).then(function (r) {
+                if (!r.ok) throw new Error(r.status);
+                var tipo = r.headers.get("Content-Type") || "";
+                return r.blob().then(function (b) {
+                  // Respuesta nueva: sin el rastro de «?kg-sync» ni de redirecciones.
+                  return paq.put(clave(urlDe(t.ruta)), new Response(b, { headers: { "Content-Type": tipo } }));
+                });
+              }).then(function () { metas[t.id][t.ruta] = t.huella; });
+          return trabajo.catch(function () { progreso.fallos++; }).then(function () {
+            progreso.hechos++;
+            progreso.bytes += t.bytes;
+            // Cada 300 archivos se guarda lo hecho, para poder seguir si se corta.
+            if (++desdeGuardado >= 300) {
+              desdeGuardado = 0;
+              Object.keys(metas).forEach(function (id) { guardarMeta(id, metas[id]); });
+            }
+            pintarProgreso();
+            return siguiente();
+          });
+        }
+        var hilos = [];
+        for (var h = 0; h < SIMULTANEAS; h++) hilos.push(siguiente());
+        return Promise.all(hilos);
+      });
+    });
+  }
+
+  // Revisión automática: cada HORAS_ENTRE_REVISIONES, si hay paquetes y conexión. Solo baja lo
+  // que cambió desde la última vez. Con datos móviles espera al wifi, salvo que se permita.
+  function revisarSolo() {
+    var a = ajustes(), ids = Object.keys(a.paquetes);
+    if (!ids.length || !navigator.onLine) return;
+    if (Date.now() - a.ultimaRevision < HORAS_ENTRE_REVISIONES * 3600000) return;
+    if (!a.datosMoviles && enDatosMoviles()) return;
+    sincronizar(ids, true);
+  }
+
+  function borrarTodo() {
+    var a = ajustes();
+    a.paquetes = {};
+    guardarAjustes(a);
+    return Promise.all([caches.delete(PAQUETES), caches.delete(META)]).then(pintarPanel);
+  }
+
+  // ------------------------------------------------------------------ interfaz
+  var panel = null, aviso = null;
+
+  function colocarBoton() {
+    var modo = document.querySelector(".darkmode");
+    if (!modo || document.getElementById("kg-offline-btn")) return;
+    var b = document.createElement("button");
+    b.id = "kg-offline-btn";
+    b.type = "button";
+    b.title = "Usar sin conexión";
+    b.setAttribute("aria-label", "Usar sin conexión");
+    b.textContent = "📥";
+    b.addEventListener("click", abrirPanel);
+    modo.parentNode.insertBefore(b, modo);
+  }
+
+  function abrirPanel() {
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = "kg-offline";
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-modal", "true");
+      panel.setAttribute("data-persist", "");
+      panel.addEventListener("click", function (e) { if (e.target === panel) cerrarPanel(); });
+      document.body.appendChild(panel);
+    }
+    panel.hidden = false;
+    pintarPanel();
+    if (!indice) leerIndice().then(pintarPanel, function () { pintarPanel("No se pudo leer la lista de paquetes (¿sin conexión?)."); });
+  }
+  function cerrarPanel() { if (panel) panel.hidden = true; }
+
+  function pintarPanel(error) {
+    if (!panel || panel.hidden) return;
+    var a = ajustes();
+    var h = '<div class="kg-off-caja"><button type="button" class="kg-off-cerrar" aria-label="Cerrar">×</button>' +
+      "<h2>📥 Usar sin conexión</h2>" +
+      "<p class=\"kg-off-nota\">Lo que descargues se queda en este dispositivo y se pone al día solo cada " + HORAS_ENTRE_REVISIONES +
+      " h cuando haya conexión. Lo que visitas también se guarda. Las notas, el editor y el contador necesitan conexión.</p>";
+    if (avisoInstalar) h += '<p><button type="button" class="kg-off-btn prim" data-accion="instalar">Instalar como app</button></p>';
+    if (error) h += '<p class="kg-off-mal">' + error + "</p>";
+    if (!indice) h += "<p>Cargando paquetes…</p>";
+    else {
+      h += '<ul class="kg-off-lista">';
+      indice.paquetes.forEach(function (p) {
+        var tiene = a.paquetes[p.id];
+        var estado = tiene ? (tiene.huella === p.huella ? "✓ descargado" : "↻ hay cambios") : "";
+        h += '<li><label><input type="checkbox" value="' + p.id + '"' + (tiene || p.id === "base" ? " checked" : "") + (p.id === "base" ? " disabled" : "") + ">" +
+          "<span><b>" + p.nombre + "</b> · " + mb(p.bytes) + (estado ? ' <span class="kg-off-estado">' + estado + "</span>" : "") +
+          "<br><small>" + p.descripcion + "</small></span></label></li>";
+      });
+      h += "</ul>";
+      h += '<label class="kg-off-opcion"><input type="checkbox" data-ajuste="datosMoviles"' + (a.datosMoviles ? " checked" : "") +
+        "> Actualizar también con datos móviles <small>(si no, las actualizaciones esperan al wifi; lo que descargas a mano baja siempre)</small></label>";
+      h += '<div class="kg-off-acciones">' +
+        '<button type="button" class="kg-off-btn prim" data-accion="bajar"' + (trabajando ? " disabled" : "") + ">Descargar seleccionados</button>" +
+        '<button type="button" class="kg-off-btn" data-accion="todo"' + (trabajando ? " disabled" : "") + ">Todo</button>" +
+        (Object.keys(a.paquetes).length ? '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando ? " disabled" : "") + ">Borrar lo descargado</button>" : "") +
+        "</div>";
+      if (a.ultimaRevision) h += '<p class="kg-off-nota">Última revisión: ' + new Date(a.ultimaRevision).toLocaleString() + "</p>";
+    }
+    h += '<div class="kg-off-progreso"></div><p class="kg-off-nota kg-off-espacio"></p></div>';
+    panel.innerHTML = h;
+    pintarProgreso();
+    if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) {
+      var n = panel.querySelector(".kg-off-espacio");
+      if (n && e.quota) n.textContent = "Espacio usado por el sitio: " + mb(e.usage || 0) + " de " + mb(e.quota) + " disponibles.";
+    });
+    panel.querySelector(".kg-off-cerrar").onclick = cerrarPanel;
+    panel.querySelectorAll("[data-ajuste]").forEach(function (c) {
+      c.onchange = function () { var x = ajustes(); x[c.getAttribute("data-ajuste")] = c.checked; guardarAjustes(x); };
+    });
+    panel.querySelectorAll("[data-accion]").forEach(function (b) {
+      b.onclick = function () {
+        var acc = b.getAttribute("data-accion");
+        if (acc === "instalar" && avisoInstalar) { avisoInstalar.prompt(); avisoInstalar = null; return; }
+        if (acc === "borrar") { if (confirm("¿Borrar todo lo descargado de este dispositivo?")) borrarTodo(); return; }
+        var ids = acc === "todo"
+          ? indice.paquetes.map(function (p) { return p.id; })
+          : Array.prototype.map.call(panel.querySelectorAll(".kg-off-lista input:checked"), function (c) { return c.value; });
+        if (ids.indexOf("base") === -1) ids.unshift("base");
+        var total = indice.paquetes.filter(function (p) { return ids.indexOf(p.id) !== -1; }).reduce(function (s, p) { return s + p.bytes; }, 0);
+        var aviso = "Se descargarán hasta " + mb(total) + (enDatosMoviles() ? " con datos móviles" : "") +
+          ". Deja esta página abierta hasta que termine (si se corta, sigue donde quedó). ¿Seguir?";
+        if (total > 30 * 1048576 && !confirm(aviso)) return;
+        sincronizar(ids, false);
+      };
+    });
+  }
+
+  function pintarProgreso() {
+    if (!progreso) return;
+    var p = progreso;
+    var pct = p.total ? Math.floor((p.hechos / p.total) * 100) : (trabajando ? 0 : 100);
+    var txt = p.texto + (p.total && trabajando ? " " + p.hechos.toLocaleString() + " / " + p.total.toLocaleString() + " archivos · " + mb(p.bytes) + " de " + mb(p.totalBytes) : "");
+    if (panel && !panel.hidden) {
+      var caja = panel.querySelector(".kg-off-progreso");
+      if (caja) caja.innerHTML = '<div class="kg-off-barra"><span style="width:' + pct + '%"></span></div><p class="kg-off-nota">' + txt + "</p>";
+    }
+    // Aviso pequeño abajo mientras trabaja con el panel cerrado (no en las revisiones silenciosas sin cambios).
+    if (!aviso) {
+      aviso = document.createElement("div");
+      aviso.id = "kg-offline-aviso";
+      aviso.setAttribute("data-persist", "");
+      aviso.addEventListener("click", abrirPanel);
+      document.body.appendChild(aviso);
+    }
+    var mostrar = (trabajando && (!p.silencioso || p.total > 0)) || (!trabajando && !p.silencioso && p.total > 0);
+    aviso.hidden = !mostrar || (panel && !panel.hidden);
+    aviso.textContent = "📥 " + (trabajando && p.total ? pct + " % · " : "") + p.texto;
+    if (!trabajando && mostrar) setTimeout(function () { if (!trabajando) aviso.hidden = true; }, 8000);
+  }
+
+  var css = document.createElement("style");
+  css.textContent =
+    "#kg-offline-btn{background:none;border:none;cursor:pointer;font-size:1.05rem;padding:0 .3rem;line-height:1;opacity:.85}" +
+    "#kg-offline-btn:hover{opacity:1}" +
+    "#kg-offline{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}" +
+    "#kg-offline[hidden]{display:none}" +
+    ".kg-off-caja{position:relative;background:var(--light);color:var(--dark);border:1px solid var(--lightgray);border-radius:12px;padding:18px 20px;max-width:520px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}" +
+    ".kg-off-caja h2{margin:0 0 .4rem;font-size:1.2rem}" +
+    ".kg-off-cerrar{position:absolute;top:8px;right:10px;background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--gray)}" +
+    ".kg-off-nota{font-size:.82rem;color:var(--gray);margin:.4rem 0}" +
+    ".kg-off-mal{color:#d33}" +
+    ".kg-off-lista{list-style:none;padding:0;margin:.6rem 0}" +
+    ".kg-off-lista li{margin:.35rem 0}" +
+    ".kg-off-lista label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}" +
+    ".kg-off-lista input{margin-top:.3rem}" +
+    ".kg-off-lista small{color:var(--gray)}" +
+    ".kg-off-estado{color:var(--secondary);font-size:.8rem}" +
+    ".kg-off-opcion{display:flex;gap:8px;align-items:center;font-size:.88rem;margin:.4rem 0}" +
+    ".kg-off-acciones{display:flex;gap:8px;flex-wrap:wrap;margin:.6rem 0}" +
+    ".kg-off-btn{font:inherit;font-size:.88rem;padding:6px 14px;border-radius:8px;cursor:pointer;border:1px solid var(--lightgray);background:transparent;color:var(--darkgray)}" +
+    ".kg-off-btn.prim{border-color:var(--secondary);color:var(--secondary);font-weight:600}" +
+    ".kg-off-btn.peligro{color:#d33}" +
+    ".kg-off-btn:disabled{opacity:.5;cursor:default}" +
+    ".kg-off-barra{height:8px;border-radius:4px;background:var(--lightgray);overflow:hidden;margin-top:.6rem}" +
+    ".kg-off-barra span{display:block;height:100%;background:var(--secondary);transition:width .3s}" +
+    "#kg-offline-aviso{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:999;max-width:92vw;" +
+    "background:var(--light);color:var(--dark);border:1px solid var(--secondary);border-radius:999px;padding:6px 14px;font-size:.82rem;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.2)}" +
+    "#kg-offline-aviso[hidden]{display:none}";
+  document.head.appendChild(css);
+
+  function alNavegar() { colocarBoton(); }
+  document.addEventListener("nav", alNavegar);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", alNavegar);
+  else alNavegar();
+  window.addEventListener("online", function () { setTimeout(revisarSolo, 3000); });
+  setTimeout(revisarSolo, 5000);
+})();
