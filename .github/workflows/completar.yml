@@ -1,4 +1,4 @@
-name: Completar datos (significados y lecturas)
+name: Completar datos (significados, etimología y lecturas)
 
 # Rellena celdas vacías de la tabla kanji: «Significado» desde scripts/datos/significados_nuevos.tsv
 # (revisado a mano) y «Onyomi»/«Kunyomi» desde Unihan. Nunca cambia lo que ya está escrito.
@@ -11,9 +11,13 @@ on:
         type: boolean
         default: true
       significados:
-        description: "Significados revisados (scripts/datos/significados_nuevos.tsv)"
+        description: "Datos revisados desde un TSV (significado, etimología, fuentes)"
         type: boolean
         default: true
+      archivo:
+        description: "TSV revisado (dentro de scripts/datos/)"
+        type: string
+        default: "significados_nuevos.tsv"
       lecturas:
         description: "Lecturas on/kun desde Unihan"
         type: boolean
@@ -48,9 +52,11 @@ jobs:
           PRUEBA: ${{ inputs.prueba }}
           SIGNIFICADOS: ${{ inputs.significados }}
           LECTURAS: ${{ inputs.lecturas }}
+          ARCHIVO: ${{ inputs.archivo }}
         run: |
           args=()
           [ "$PRUEBA" = "true" ] && args+=(--seco)
-          [ "$SIGNIFICADOS" = "true" ] && args+=(--significados scripts/datos/significados_nuevos.tsv)
+          case "$ARCHIVO" in */*|*..*|"") echo "Nombre de archivo no válido"; exit 1;; esac
+          [ "$SIGNIFICADOS" = "true" ] && args+=(--significados "scripts/datos/$ARCHIVO")
           [ "$LECTURAS" = "true" ] && args+=(--lecturas)
           node scripts/completar_datos.mjs "${args[@]}"

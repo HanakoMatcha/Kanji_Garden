@@ -1,5 +1,7 @@
 // Rellena huecos de la tabla kanji. Solo escribe en celdas vacías: nunca cambia lo que ya hay.
-//   --significados archivo.tsv   «Significado» desde un TSV revisado (kanji<TAB>significado<TAB>fuente)
+//   --significados archivo.tsv   desde un TSV revisado. Columnas por su cabecera: kanji, significado y,
+//                                si están, etimologia, fuentes y «variante de» (la columna «fuente»
+//                                es solo una nota para revisar y no se escribe)
 //   --lecturas                   «Onyomi» y «Kunyomi» desde Unihan, solo en fichas sin ninguna lectura (necesita UNIHAN_DIR)
 //   --seco                       solo muestra lo que haría
 // Antes de la primera vez: ejecuta supabase/completar.sql en Supabase.
@@ -63,18 +65,28 @@ const cambios = new Map(); // id → {columna: valor}
 const poner = (fila, col, v) => { if (!cambios.has(fila.id)) cambios.set(fila.id, { kanji: valor(fila, "Kanji"), datos: {} }); cambios.get(fila.id).datos[col] = v; };
 
 if (ARCHIVO_SIG) {
-  const lineas = fs.readFileSync(ARCHIVO_SIG, "utf8").split("\n").slice(1).filter((l) => l.trim());
-  let n = 0, ocupadas = 0, sinFicha = 0;
+  const COLUMNAS = { significado: "Significado", etimologia: "Etimología", fuentes: "Fuentes", "variante de": "Variante de" };
+  const [cabecera, ...lineas] = fs.readFileSync(ARCHIVO_SIG, "utf8").split("\n").filter((l) => l.trim());
+  const nombres = cabecera.split("\t").map((x) => x.trim().toLowerCase());
+  const cuenta = {};
+  let sinFicha = 0;
   for (const l of lineas) {
-    const [k, sig] = l.split("\t").map((x) => (x || "").trim());
-    if (!k || !sig) continue;
+    const celdas = l.split("\t").map((x) => (x || "").trim().replace(/\\n/g, "\n"));
+    const k = celdas[nombres.indexOf("kanji")];
+    if (!k) continue;
     const f = porKanji.get(k);
     if (!f) { sinFicha++; continue; }
-    if (valor(f, "Significado")) { ocupadas++; continue; }
-    poner(f, "Significado", sig);
-    n++;
+    nombres.forEach((n, i) => {
+      const col = COLUMNAS[n];
+      if (!col || !celdas[i]) return;
+      cuenta[col] ??= { nuevas: 0, ocupadas: 0 };
+      if (valor(f, col)) { cuenta[col].ocupadas++; return; }
+      poner(f, col, celdas[i]);
+      cuenta[col].nuevas++;
+    });
   }
-  console.log(`Significados: ${n} por escribir · ya tenían significado: ${ocupadas} · sin ficha: ${sinFicha}`);
+  for (const [col, c] of Object.entries(cuenta)) console.log(`${col}: ${c.nuevas} por escribir · ya tenían texto: ${c.ocupadas}`);
+  console.log(`Sin ficha (no se tocan): ${sinFicha}`);
 }
 
 if (LECTURAS) {
