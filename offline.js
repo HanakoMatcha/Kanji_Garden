@@ -67,6 +67,24 @@
       return c.put(claveMeta(id), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
     });
   }
+  // Velocidad con lo bajado en los últimos ~10 s, y cuánto falta a ese ritmo.
+  var muestras = [];
+  function velocidad(hecho, total) {
+    if (hecho == null || !isFinite(hecho)) return "";
+    var ahora = Date.now();
+    if (muestras.length && hecho < muestras[muestras.length - 1][1] - 1) muestras = [];
+    muestras.push([ahora, hecho]);
+    while (muestras.length > 2 && ahora - muestras[0][0] > 10000) muestras.shift();
+    var dt = (ahora - muestras[0][0]) / 1000;
+    if (dt < 1.5) return "";
+    var bps = Math.max(0, (hecho - muestras[0][1]) / dt);
+    var v = bps >= 1048576 ? (bps / 1048576).toFixed(2) + " MB/s" : (bps / 1024).toFixed(1) + " KB/s";
+    if (bps > 0 && total > hecho) {
+      var s = (total - hecho) / bps;
+      v += ", faltan ~" + (s < 90 ? Math.ceil(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h");
+    }
+    return v;
+  }
   function mb4(n) { return (n / 1048576).toFixed(4) + " MB"; }
   function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
   function haySesionEditor() {
@@ -373,6 +391,7 @@
               hecho = totalB * hechas / totalT + bajado;
             }
             progreso.pct = totalB ? Math.min(99.9999, (hecho / totalB) * 100) : (hechas / totalT) * 100;
+            progreso.hechoB = hecho; progreso.totalB = totalB;
             progreso.texto = "En segundo plano: " + progreso.pct.toFixed(4) + " %" + (totalB ? " · " + mb4(hecho) + " de " + mb4(totalB) : "") +
               " · " + (ids.length === 1 ? "tanda " + (hechas + 1) : "tandas " + (hechas + 1) + "–" + (hechas + ids.length)) +
               " de " + totalT + " en marcha, " + hechas + " terminadas. Puedes cerrar esta página.";
@@ -603,6 +622,11 @@
       : p.totalBytes && trabajando ? Math.min(100, (p.bytes / p.totalBytes) * 100)
       : p.total ? (p.hechos / p.total) * 100 : (trabajando ? 0 : 100);
     var txt = p.texto + (p.total && trabajando && !segundoPlano ? " " + pct.toFixed(4) + " % · " + p.hechos.toLocaleString() + " / " + p.total.toLocaleString() + " archivos · " + mb4(p.bytes) + " de " + mb4(p.totalBytes) : "");
+    var vel = velocidad(segundoPlano ? p.hechoB : p.bytes, segundoPlano ? p.totalB : p.totalBytes);
+    if (vel && (trabajando || segundoPlano)) {
+      var cola = " Puedes cerrar esta página.";
+      txt = txt.slice(-cola.length) === cola ? txt.slice(0, -cola.length) + " · " + vel + "." + cola : txt + " · " + vel;
+    }
     if (panel && !panel.hidden) {
       var caja = panel.querySelector(".kg-off-progreso");
       if (caja) caja.innerHTML = '<div class="kg-off-barra"><span style="width:' + pct + '%"></span></div><p class="kg-off-nota">' + txt + "</p>";
@@ -617,7 +641,7 @@
     }
     var mostrar = segundoPlano || (trabajando && (!p.silencioso || p.total > 0)) || (!trabajando && !p.silencioso && p.total > 0);
     aviso.hidden = !mostrar || (panel && !panel.hidden);
-    aviso.textContent = "📥 " + (trabajando && p.total ? pct.toFixed(4) + " % · " : "") + p.texto;
+    aviso.textContent = "📥 " + (trabajando && p.total ? pct.toFixed(4) + " % · " : "") + p.texto + (vel && (trabajando || segundoPlano) ? " · " + vel : "");
     if (!trabajando && !segundoPlano && mostrar) setTimeout(function () { if (!trabajando && !segundoPlano) aviso.hidden = true; }, 8000);
   }
 
