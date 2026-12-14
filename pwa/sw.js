@@ -9,7 +9,7 @@
 //
 // Las páginas se guardan con una clave sin «.html» ni «index», para que «kanji/日»,
 // «kanji/日.html» y la petición de Quartz al navegar sean la misma.
-const VERSION = "kg-sw-1";
+const VERSION = "kg-sw-2";
 const PAQUETES = "kg-paquetes";
 const VISITAS = "kg-visitas";
 const EXTERNOS = "kg-externos";
@@ -90,4 +90,77 @@ self.addEventListener("fetch", (ev) => {
   } else if (EXTERNOS_OK.some((r) => r.test(u.hostname))) {
     ev.respondWith(externo(req));
   }
+});
+
+// ---------------------------------------------------------------- descargas en segundo plano
+// offline.js lanza las descargas grandes con Background Fetch (Chrome, Edge): el navegador las
+// baja aunque se cierre la página. Al terminar, aquí se guarda cada archivo en su caché y se
+// apunta en la lista de lo bajado del paquete (la misma que lee offline.js).
+// Id de cada descarga: «kg|<paquete>|<sello>|<tanda>».
+let candadoMeta = Promise.resolve();
+function conCandado(fn) { candadoMeta = candadoMeta.then(fn, fn); return candadoMeta; }
+
+async function apuntarEnMeta(id, hechos) {
+  if (!Object.keys(hechos).length) return;
+  await conCandado(async () => {
+    const c = await caches.open("kg-meta");
+    const k = self.location.origin + BASE + "meta/" + id;
+    const r = await c.match(k);
+    const meta = r ? await r.json() : {};
+    Object.assign(meta, hechos);
+    await c.put(k, new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
+  });
+}
+
+async function guardarSegundoPlano(reg) {
+  const paq = await caches.open(PAQUETES), ext = await caches.open(EXTERNOS), cm = await caches.open("kg-meta");
+  // Mapa archivo → paquete que dejó offline.js al lanzar la tanda.
+  const kMapa = self.location.origin + BASE + "sp/" + reg.id;
+  const rm = await cm.match(kMapa);
+  const mapa = rm ? await rm.json() : {};
+  const registros = await reg.matchAll();
+  let hechos = {}, cuenta = 0, fallos = 0;
+  const apuntar = async () => {
+    for (const id of Object.keys(hechos)) await apuntarEnMeta(id, hechos[id]);
+    hechos = {}; cuenta = 0;
+  };
+  for (const rec of registros) {
+    let res;
+    try { res = await rec.responseReady; } catch (e) { fallos++; continue; }
+    if (!res || !res.ok) { fallos++; continue; }
+    const u = new URL(rec.request.url);
+    try {
+      let k, v;
+      if (u.origin === self.location.origin) {
+        k = decodeURIComponent(u.pathname.slice(BASE.length)); v = u.searchParams.get("kg-sync");
+        const tipo = res.headers.get("Content-Type") || "";
+        await paq.put(clave(u.href), new Response(await res.blob(), { headers: { "Content-Type": tipo } }));
+      } else {
+        k = "@" + rec.request.url; v = "x";
+        await ext.put(rec.request.url, res);
+      }
+      const id = mapa[k];
+      if (id) { (hechos[id] = hechos[id] || {})[k] = v; cuenta++; }
+    } catch (e) { fallos++; }
+    // Se apunta por tandas, para no perder lo hecho si el navegador corta el trabajo.
+    if (cuenta >= 500) await apuntar();
+  }
+  await apuntar();
+  await cm.delete(kMapa);
+  return fallos;
+}
+
+self.addEventListener("backgroundfetchsuccess", (ev) => {
+  if (!ev.registration.id.startsWith("kg|")) return;
+  ev.waitUntil(guardarSegundoPlano(ev.registration).then(() =>
+    ev.updateUI({ title: "Kanji Garden: listo sin conexión" })));
+});
+self.addEventListener("backgroundfetchfail", (ev) => {
+  if (!ev.registration.id.startsWith("kg|")) return;
+  // Lo que sí bajó se guarda; lo demás se completa al abrir el sitio.
+  ev.waitUntil(guardarSegundoPlano(ev.registration).then(() =>
+    ev.updateUI({ title: "Kanji Garden: faltan archivos; se completan al abrir el sitio" })));
+});
+self.addEventListener("backgroundfetchclick", (ev) => {
+  ev.waitUntil(self.clients.openWindow(BASE));
 });

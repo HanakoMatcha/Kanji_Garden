@@ -48,13 +48,23 @@
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) { indice = d; return d; });
   }
+  // Lista de lo ya bajado de cada paquete, en una dirección fija (la misma que usa sw.js).
+  // Antes la dirección dependía de la página abierta: si no está en la fija, se busca la vieja.
+  function claveMeta(id) { return BASE + "meta/" + id; }
   function leerMeta(id) {
-    return caches.open(META).then(function (c) { return c.match("meta/" + id); })
-      .then(function (r) { return r ? r.json() : {}; });
+    return caches.open(META).then(function (c) {
+      return c.match(claveMeta(id)).then(function (r) {
+        if (r) return r;
+        return c.keys().then(function (ks) {
+          var vieja = ks.filter(function (k) { return k.url.slice(-("/meta/" + id).length) === "/meta/" + id; })[0];
+          return vieja ? c.match(vieja) : null;
+        });
+      });
+    }).then(function (r) { return r ? r.json() : {}; });
   }
   function guardarMeta(id, meta) {
     return caches.open(META).then(function (c) {
-      return c.put("meta/" + id, new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
+      return c.put(claveMeta(id), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
     });
   }
   function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
@@ -128,9 +138,20 @@
         }
         progreso.texto = tareas.length ? "Descargando…" : "Ya estaba al día.";
         pintarProgreso();
-        return bajar(tareas).then(function () {
-          if (detener) { var d = new Error("detenido"); d.detenido = true; throw d; }
-        });
+        var enPagina = function () {
+          return bajar(tareas).then(function () {
+            if (detener) { var d = new Error("detenido"); d.detenido = true; throw d; }
+          });
+        };
+        // Descargas grandes: si el navegador puede (Chrome, Edge), las baja él mismo en segundo
+        // plano, con una notificación, aunque se cierre la página. Al volver se termina aquí.
+        if (reanudar || tareas.length < 50) return enPagina();
+        return Promise.all(lista.map(function (id) { return guardarMeta(id, metas[id]); }))
+          .then(function () { return lanzarSegundoPlano(tareas, porId); })
+          .then(function (lanzado) {
+            if (!lanzado) return enPagina();
+            var sp = new Error("segundo plano"); sp.segundoPlano = true; throw sp;
+          });
       }).then(function () {
         return Promise.all(lista.map(function (id) { return guardarMeta(id, metas[id]); }));
       }).then(function () {
@@ -144,6 +165,11 @@
           : (progreso.total ? "✓ Listo sin conexión." : "✓ Ya estaba al día.");
       });
     }).catch(function (e) {
+      if (e && e.segundoPlano) {
+        progreso.texto = "Descargando en segundo plano: el avance sale en las notificaciones. Puedes cerrar esta página.";
+        vigilarSegundoPlano();
+        return;
+      }
       if (e && e.detenido) {
         Object.keys(metas).forEach(function (id) { guardarMeta(id, metas[id]); });
         var a3 = ajustes(); delete a3.pendiente; guardarAjustes(a3);
@@ -201,11 +227,101 @@
   }
   function soltarPantalla() { if (candado) { candado.release().catch(function () {}); candado = null; } }
 
-  // Si una descarga a mano se cortó (página cerrada o recargada), sigue sola al volver.
+  // ---------------------------------------------------------- segundo plano (Background Fetch)
+  var MAX_TANDAS = 4, segundoPlano = false, vigilando = null;
+  function registroSW() {
+    return "serviceWorker" in navigator ? navigator.serviceWorker.getRegistration(RUTA_BASE) : Promise.resolve(null);
+  }
+  // Chrome admite pocas descargas en segundo plano a la vez por sitio: como mucho 4 tandas.
+  // Para cada tanda se deja en kg-meta un mapa archivo → paquete, que lee sw.js al terminar.
+  function lanzarSegundoPlano(tareas, porId) {
+    return registroSW().then(function (reg) {
+      if (!reg || !reg.backgroundFetch || !reg.active) return false;
+      var n = Math.min(MAX_TANDAS, Math.ceil(tareas.length / 2000)), tam = Math.ceil(tareas.length / n);
+      var sello = Date.now(), lanzadas = 0, tandas = [];
+      for (var k = 0; k < n; k++) tandas.push(tareas.slice(k * tam, (k + 1) * tam));
+      var nombres = Object.keys(tareas.reduce(function (o, t) { o[(porId[t.id] && porId[t.id].nombre) || t.id] = 1; return o; }, {}));
+      return caches.open(META).then(function (cm) {
+        return tandas.reduce(function (cadena, ts, k) {
+          return cadena.then(function () {
+            var idSP = "kg|sp|" + sello + "|" + (k + 1), mapa = {};
+            var peticiones = ts.map(function (x) {
+              mapa[x.externo ? "@" + x.externo : x.ruta] = x.id;
+              return x.externo ? new Request(x.externo, { mode: "cors" }) : urlDe(x.ruta) + "?kg-sync=" + x.huella;
+            });
+            return cm.put(BASE + "sp/" + idSP, new Response(JSON.stringify(mapa), { headers: { "Content-Type": "application/json" } }))
+              .then(function () {
+                return reg.backgroundFetch.fetch(idSP, peticiones, {
+                  title: "Kanji Garden · " + (nombres.length === 1 ? nombres[0] : "sin conexión") + (n > 1 ? " (" + (k + 1) + "/" + n + ")" : ""),
+                  icons: [{ src: BASE + "icon-192.png", sizes: "192x192", type: "image/png" }],
+                });
+              }).then(function () { lanzadas++; });
+          });
+        }, Promise.resolve());
+      }).then(function () { return lanzadas > 0; }, function (e) {
+        // Si no se pudo lanzar ninguna (permiso, espacio…), se baja aquí; si alguna sí, lo que
+        // falte se completa al terminar, desde la página.
+        console.warn("Kanji Garden: sin descarga en segundo plano", e);
+        return lanzadas > 0;
+      });
+    }).catch(function () { return false; });
+  }
+  function idsSegundoPlano() {
+    return registroSW().then(function (reg) {
+      if (!reg || !reg.backgroundFetch) return [];
+      return reg.backgroundFetch.getIds().then(function (ids) {
+        return ids.filter(function (i) { return i.indexOf("kg|") === 0; });
+      });
+    }).catch(function () { return []; });
+  }
+  // Mientras haya descargas en segundo plano, muestra su avance; al acabar, termina aquí.
+  function vigilarSegundoPlano() {
+    if (vigilando) return;
+    function mirar() {
+      registroSW().then(function (reg) {
+        return idsSegundoPlano().then(function (ids) {
+          if (!ids.length) {
+            clearInterval(vigilando); vigilando = null; segundoPlano = false;
+            pintarPanel();
+            var a = ajustes();
+            if (a.pendiente && a.pendiente.length) sincronizar(a.pendiente, false, true);
+            return;
+          }
+          segundoPlano = true;
+          return Promise.all(ids.map(function (i) { return reg.backgroundFetch.get(i); })).then(function (rs) {
+            var bajado = 0, total = 0;
+            rs.forEach(function (r) { if (r) { bajado += r.downloaded || 0; total += r.downloadTotal || 0; } });
+            progreso = progreso || { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, silencioso: false };
+            progreso.texto = "En segundo plano: " + mb(bajado) + " bajados (" + ids.length + (ids.length === 1 ? " tanda pendiente" : " tandas pendientes") +
+              "). Puedes cerrar esta página.";
+            pintarProgreso();
+            pintarPanel();
+          });
+        });
+      });
+    }
+    vigilando = setInterval(function () { if (!document.hidden) mirar(); }, 4000);
+    mirar();
+  }
+  function detenerSegundoPlano() {
+    return registroSW().then(function (reg) {
+      return idsSegundoPlano().then(function (ids) {
+        return Promise.all(ids.map(function (i) {
+          return reg.backgroundFetch.get(i).then(function (r) { return r && r.abort(); });
+        }));
+      });
+    }).catch(function () {});
+  }
+
+  // Si una descarga a mano se cortó (página cerrada o recargada), sigue sola al volver. Si la
+  // está bajando el navegador en segundo plano, solo se muestra su avance.
   function reanudarPendiente() {
     var a = ajustes();
     if (trabajando || !a.pendiente || !a.pendiente.length || !navigator.onLine) return;
-    sincronizar(a.pendiente, false, true);
+    idsSegundoPlano().then(function (ids) {
+      if (ids.length) vigilarSegundoPlano();
+      else if (!trabajando) sincronizar(a.pendiente, false, true);
+    });
   }
   function bajar(tareas) {
     var i = 0, desdeGuardado = 0;
@@ -322,10 +438,10 @@
       h += '<label class="kg-off-opcion"><input type="checkbox" data-ajuste="datosMoviles"' + (a.datosMoviles ? " checked" : "") +
         "> Actualizar también con datos móviles <small>(si no, esperan al wifi; con datos siempre te pregunta antes cuántos MB va a bajar)</small></label>";
       h += '<div class="kg-off-acciones">' +
-        '<button type="button" class="kg-off-btn prim" data-accion="bajar"' + (trabajando ? " disabled" : "") + ">Descargar seleccionados</button>" +
-        '<button type="button" class="kg-off-btn" data-accion="todo"' + (trabajando ? " disabled" : "") + ">Todo</button>" +
-        (trabajando ? '<button type="button" class="kg-off-btn peligro" data-accion="detener">⏹ Detener la descarga</button>' : "") +
-        (Object.keys(a.paquetes).length ? '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando ? " disabled" : "") + ">Borrar lo descargado</button>" : "") +
+        '<button type="button" class="kg-off-btn prim" data-accion="bajar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Descargar seleccionados</button>" +
+        '<button type="button" class="kg-off-btn" data-accion="todo"' + (trabajando || segundoPlano ? " disabled" : "") + ">Todo</button>" +
+        (trabajando || segundoPlano ? '<button type="button" class="kg-off-btn peligro" data-accion="detener">⏹ Detener la descarga</button>' : "") +
+        (Object.keys(a.paquetes).length ? '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Borrar lo descargado</button>" : "") +
         "</div>";
       if (a.ultimaRevision) h += '<p class="kg-off-nota">Última revisión: ' + new Date(a.ultimaRevision).toLocaleString() + "</p>";
     }
@@ -343,7 +459,19 @@
     panel.querySelectorAll("[data-accion]").forEach(function (b) {
       b.onclick = function () {
         var acc = b.getAttribute("data-accion");
-        if (acc === "detener") { detener = true; b.disabled = true; b.textContent = "Deteniendo…"; return; }
+        if (acc === "detener") {
+          detener = true; b.disabled = true; b.textContent = "Deteniendo…";
+          if (segundoPlano) {
+            detenerSegundoPlano().then(function () {
+              var a = ajustes(); delete a.pendiente; guardarAjustes(a);
+              if (vigilando) { clearInterval(vigilando); vigilando = null; }
+              segundoPlano = false;
+              progreso.texto = "Detenido. Lo que ya bajó se queda; si vuelves a descargar, sigue donde quedó.";
+              pintarProgreso(); pintarPanel();
+            });
+          }
+          return;
+        }
         if (acc === "instalar" && avisoInstalar) { avisoInstalar.prompt(); avisoInstalar = null; return; }
         if (acc === "borrar") { if (confirm("¿Borrar todo lo descargado de este dispositivo?")) borrarTodo(); return; }
         var ids = acc === "todo"
@@ -377,10 +505,10 @@
       aviso.addEventListener("click", abrirPanel);
       document.body.appendChild(aviso);
     }
-    var mostrar = (trabajando && (!p.silencioso || p.total > 0)) || (!trabajando && !p.silencioso && p.total > 0);
+    var mostrar = segundoPlano || (trabajando && (!p.silencioso || p.total > 0)) || (!trabajando && !p.silencioso && p.total > 0);
     aviso.hidden = !mostrar || (panel && !panel.hidden);
     aviso.textContent = "📥 " + (trabajando && p.total ? pct + " % · " : "") + p.texto;
-    if (!trabajando && mostrar) setTimeout(function () { if (!trabajando) aviso.hidden = true; }, 8000);
+    if (!trabajando && !segundoPlano && mostrar) setTimeout(function () { if (!trabajando && !segundoPlano) aviso.hidden = true; }, 8000);
   }
 
   var css = document.createElement("style");
