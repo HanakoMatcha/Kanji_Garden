@@ -872,6 +872,8 @@ jobs:
           mkdir -p public/editor
           cp editor.html public/editor/index.html
           cp herramientas_md.js formato.css cuaderno.css public/editor/
+          # Fichas enlazadas que requieren atención (las calcula build_test.js): sección «Pendientes».
+          if [ -f pendientes.json ]; then cp pendientes.json public/editor/; else echo "::warning::No se generó pendientes.json"; fi
           # La misma barra para las notas de la autora en las fichas (notas.js la carga si eres admin).
           mkdir -p public/static
           cp herramientas_md.js public/static/

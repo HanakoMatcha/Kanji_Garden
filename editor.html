@@ -92,6 +92,14 @@
   .campo .casilla input { width: auto; }
   textarea[rows="18"] { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: .9rem; }
   .aviso { border: 1px solid var(--lightgray); border-radius: 12px; padding: 20px; margin: 2rem 0; }
+  .pendientes h3 { font-size: 1rem; margin: 1.4rem 0 .2rem; }
+  .pendientes .pend { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--lightgray); border-radius: 8px; background: var(--panel); margin-bottom: 6px; }
+  .pendientes .pend .principal { font-size: 1.5rem; font-weight: 600; min-width: 1.6em; text-align: center; }
+  .pendientes .pend .desde { flex: 1; min-width: 200px; font-size: .85rem; color: var(--gray); }
+  .pendientes .pend .desde a { color: var(--secondary); text-decoration: none; }
+  .pendientes .pend .desde a:hover { text-decoration: underline; }
+  .pendientes .pend.hecho { opacity: .55; }
+  .pendientes .pend.hecho .principal::after { content: " ✓"; font-size: .9rem; color: var(--secondary); }
 </style>
 <!-- Colores y estética de cuaderno del blog (los mismos que el sitio): para la vista previa. -->
 <link rel="stylesheet" href="formato.css">
@@ -123,29 +131,36 @@
   var BASE = location.pathname.indexOf("/Kanji_Garden") === 0 ? "/Kanji_Garden" : "";
   document.getElementById("volver").href = BASE + "/";
 
+  // Columna «Fuentes» de kanji, vocabulario y gramática: build_test.js la pinta al final de la ficha
+  // en letra pequeña y gris, como las fuentes de Wiktionary y Unihan.
+  var AYUDA_FUENTES = "De dónde sacaste la información. Una por línea. Puedes poner solo el nombre (Libro X, p. 12), una dirección, o «Nombre | https://…». Sale al final de la ficha en letra pequeña.";
+
   // Columnas de cada tabla (iguales a las cabeceras de las hojas, ver supabase/maestra.sql).
   // principal: lo que se ve en grande en la lista; buscar: columnas donde busca el filtro.
   var TABLAS = {
     vocabulario: {
       nombre: "Vocabulario",
-      columnas: ["日本語", "かな", "English", "Español", "Français", "Deutsche", "Simplified Chinese", "Pinyin", "Traditional Chinese", "JLPT"],
+      columnas: ["日本語", "かな", "English", "Español", "Français", "Deutsche", "Simplified Chinese", "Pinyin", "Traditional Chinese", "JLPT", "Fuentes"],
       principal: "日本語", resumen: ["かな", "Español", "English"],
       buscar: ["日本語", "かな", "Español", "English"],
-      largas: []
+      ayudas: { Fuentes: AYUDA_FUENTES },
+      largas: ["Fuentes"]
     },
     kanji: {
       nombre: "Kanji",
-      columnas: ["Kanji", "Onyomi", "Kunyomi", "Significado", "Componentes Reales", "Kyujitai (Kanji Antiguo)", "Etimología", "Glyph origin (Wikt)", "UNICODE", "Origin", "Tensho", "Gyousho", "Sousho", "KSO Image", "Kyūjitai (旧字体)", "Hyōgaiji (表外字)", "Jōyō Kanji (常用漢字)", "Jinmeiyō Kanji (人名用漢字)", "JLPT", "Radical (Wikt)", "Nº radical (Wikt)", "Trazos extra (Wikt)", "Trazos totales (Wikt)", "IDS (Wikt)", "Componentes (Wikt)", "Composición glifo (Wikt)", "Estado (Wikt)", "Común Japón-China (日中共通漢字)", "Creado en Japón (国字)", "No usado en Japón (日本不使用字)", "Solo componente (部品)", "Mandarín pinyin (Wikt)", "Cantonés jyutping (Wikt)"],
+      columnas: ["Kanji", "Onyomi", "Kunyomi", "Significado", "Componentes Reales", "Kyujitai (Kanji Antiguo)", "Etimología", "Glyph origin (Wikt)", "UNICODE", "Origin", "Tensho", "Gyousho", "Sousho", "KSO Image", "Kyūjitai (旧字体)", "Hyōgaiji (表外字)", "Jōyō Kanji (常用漢字)", "Jinmeiyō Kanji (人名用漢字)", "JLPT", "Radical (Wikt)", "Nº radical (Wikt)", "Trazos extra (Wikt)", "Trazos totales (Wikt)", "IDS (Wikt)", "Componentes (Wikt)", "Composición glifo (Wikt)", "Estado (Wikt)", "Común Japón-China (日中共通漢字)", "Creado en Japón (国字)", "No usado en Japón (日本不使用字)", "Solo componente (部品)", "Mandarín pinyin (Wikt)", "Cantonés jyutping (Wikt)", "Fuentes"],
       principal: "Kanji", resumen: ["Significado", "Onyomi", "Kunyomi"],
       buscar: ["Kanji", "Significado", "Onyomi", "Kunyomi"],
-      largas: ["Etimología", "Glyph origin (Wikt)", "Significado"]
+      ayudas: { Fuentes: AYUDA_FUENTES },
+      largas: ["Etimología", "Glyph origin (Wikt)", "Significado", "Fuentes"]
     },
     gramatica: {
       nombre: "Gramática",
-      columnas: ["Grammar point", "Reading", "JLPT Level", "Type", "Meaning", "Explanation", "Examples"],
+      columnas: ["Grammar point", "Reading", "JLPT Level", "Type", "Meaning", "Explanation", "Examples", "Fuentes"],
       principal: "Grammar point", resumen: ["Meaning", "JLPT Level"],
       buscar: ["Grammar point", "Reading", "Meaning"],
-      largas: ["Meaning", "Explanation", "Examples"]
+      ayudas: { Fuentes: AYUDA_FUENTES },
+      largas: ["Meaning", "Explanation", "Examples", "Fuentes"]
     },
     posts: {
       nombre: "Blog",
@@ -311,7 +326,17 @@
   function pintar() {
     app.innerHTML = "";
     var pestanas = el("div", { class: "pestanas", role: "tablist" });
-    Object.keys(TABLAS).forEach(function (t) {
+    Object.keys(TABLAS).concat("pendientes").forEach(function (t) {
+      if (t === "pendientes") {
+        var bp = el("button", {
+          type: "button", role: "tab", "aria-selected": String(estado.tabla === t), texto: "⚠ Pendientes",
+          title: "Fichas enlazadas desde otras que aún no tienen ficha o significado",
+          onclick: function () { if (estado.sucio && !confirm("Tienes cambios sin guardar. ¿Salir de todos modos?")) return; estado.tabla = t; estado.actual = null; estado.sucio = false; pintar(); }
+        });
+        pestanas.appendChild(bp);
+        cargarPendientes().then(function (d) { var n = d.sinSignificado.length + d.sinFicha.length; if (n) bp.textContent = "⚠ Pendientes (" + n + ")"; }, function () {});
+        return;
+      }
       var b = el("button", {
         type: "button", role: "tab", "aria-selected": String(t === estado.tabla), texto: TABLAS[t].nombre,
         onclick: function () { estado.tabla = t; estado.filtro = ""; estado.actual = null; pintar(); buscar(); }
@@ -323,6 +348,7 @@
         });
       }
     });
+    if (estado.tabla === "pendientes") { app.appendChild(pestanas); pintarPendientes(); return; }
     entrada = el("input", { type: "search", placeholder: "Buscar en " + TABLAS[estado.tabla].nombre.toLowerCase() + "…", value: estado.filtro });
     var temporizador;
     entrada.addEventListener("input", function () {
@@ -382,8 +408,88 @@
     if (estado.hayMas) lista.appendChild(el("button", { type: "button", class: "btn", texto: "Cargar más", onclick: function () { buscar(true); } }));
   }
 
+  // ------------------------------------------------------------- pendientes
+  // build_test.js deja en /editor/pendientes.json los kanji enlazados desde otras fichas
+  // (origen del glifo, kyūjitai, vocabulario) que no tienen ficha o cuya ficha no tiene
+  // significado (ni lo hereda de su variante). Es la foto de la última publicación; aquí
+  // se marcan con ✓ los que ya resolviste desde entonces.
+  var pendientes = null;
+  function cargarPendientes() {
+    if (!pendientes) {
+      pendientes = fetch("pendientes.json", { cache: "no-cache" }).then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      });
+      pendientes.catch(function () { pendientes = null; });
+    }
+    return pendientes;
+  }
+
+  // Abre un kanji en la pestaña Kanji: el existente para editarlo o uno nuevo ya con el carácter.
+  function irAKanji(c) {
+    estado.tabla = "kanji"; estado.filtro = c; estado.actual = null; estado.sucio = false;
+    pintar();
+    info.textContent = "Buscando…";
+    sb.from("kanji").select("*").eq("Kanji", c).limit(1).then(function (r) {
+      if (r.error) { info.textContent = "Error: " + r.error.message; return; }
+      var f = r.data && r.data[0];
+      estado.filas = f ? [f] : []; estado.hayMas = false;
+      info.textContent = f ? "1 fila con «" + c + "»" : "«" + c + "» aún no tiene ficha: rellénala y guarda.";
+      pintarLista();
+      abrir(f || null, f ? null : { Kanji: c });
+      if (f) pintarLista();
+    });
+  }
+
+  function pintarPendientes() {
+    var caja = el("div", { class: "pendientes" }, [el("p", { class: "info", texto: "Cargando pendientes…" })]);
+    app.appendChild(caja);
+    cargarPendientes().then(function (d) {
+      var todos = d.sinSignificado.concat(d.sinFicha).map(function (p) { return p.c; });
+      // Cómo están ahora en Supabase (la lista es de la última publicación).
+      var ahora = todos.length
+        ? sb.from("kanji").select("Kanji, Significado").in("Kanji", todos).then(function (r) { return r.data || []; }, function () { return []; })
+        : Promise.resolve([]);
+      return ahora.then(function (filas) {
+        var existe = {}, conSignificado = {};
+        filas.forEach(function (f) { existe[f.Kanji] = true; if (String(f.Significado || "").trim()) conSignificado[f.Kanji] = true; });
+        caja.innerHTML = "";
+        var fecha = new Date(d.generado);
+        caja.appendChild(el("p", { class: "info", texto: "Según la publicación del " + fecha.toLocaleString() + ". Los marcados con ✓ ya están resueltos y desaparecerán en la próxima publicación." }));
+        seccion(caja, "Enlazados cuya ficha no tiene significado", "La ficha existe pero está vacía: complétala.",
+          d.sinSignificado, function (c) { return conSignificado[c]; }, "Editar");
+        seccion(caja, "Enlazados sin ficha", "Ahora enlazan a Wiktionary. Ordenados por cuántas fichas los enlazan.",
+          d.sinFicha, function (c) { return existe[c]; }, "Crear ficha");
+      });
+    }).catch(function (e) {
+      caja.innerHTML = "";
+      caja.appendChild(el("p", { class: "info", texto: "Aún no hay lista de pendientes (se genera al publicar el jardín): " + e.message }));
+    });
+  }
+
+  function seccion(caja, titulo, ayuda, items, resuelto, accion) {
+    var hechos = items.filter(function (p) { return resuelto(p.c); }).length;
+    caja.appendChild(el("h3", { texto: titulo + " (" + (items.length - hechos) + (hechos ? " · " + hechos + " ✓" : "") + ")" }));
+    caja.appendChild(el("p", { class: "info", texto: items.length ? ayuda : "Nada pendiente. 🌱" }));
+    items.forEach(function (p) {
+      var desde = el("span", { class: "desde" }, ["← "]);
+      p.desde.forEach(function (o, i) {
+        if (i) desde.appendChild(document.createTextNode(" · "));
+        desde.appendChild(o.ficha
+          ? el("a", { href: BASE + "/" + o.ficha.split("/").map(encodeURIComponent).join("/"), target: "_blank", rel: "noopener", texto: o.texto })
+          : document.createTextNode(o.texto));
+        if (o.motivo) desde.appendChild(el("span", { texto: " (" + o.motivo + ")" }));
+      });
+      caja.appendChild(el("div", { class: "pend" + (resuelto(p.c) ? " hecho" : "") }, [
+        el("span", { class: "principal", texto: p.c }),
+        desde,
+        el("button", { type: "button", class: "btn", texto: resuelto(p.c) ? "Abrir" : accion, onclick: function () { irAKanji(p.c); } })
+      ]));
+    });
+  }
+
   // ------------------------------------------------------------- ficha de edición
-  function abrir(fila) {
+  function abrir(fila, inicial) {
     document.body.classList.remove("modo-vivo"); // la vista en vivo solo es del texto del blog
     estado.actual = fila;
     estado.sucio = false;
@@ -423,7 +529,7 @@
     ficha.appendChild(el("h2", { texto: fila ? (def.nuevo === false ? def.nombre : "Editar: " + String(fila[def.principal] || "").slice(0, 60)) : "Nueva entrada · " + def.nombre }));
 
     def.columnas.forEach(function (c) {
-      var t = tipo(def, c), valor = fila ? fila[c] : null, control;
+      var t = tipo(def, c), valor = fila ? fila[c] : (inicial && inicial[c]) || null, control;
       if (t === "bool") {
         control = el("input", { type: "checkbox" });
         control.checked = valor === true;
@@ -450,6 +556,7 @@
         temporizadorDup = setTimeout(comprobarDuplicados, 400);
       });
       if (!fila) comprobarDuplicados();
+      if (inicial) estado.sucio = true;
     }
     // Barra de formato (la misma del editor de Vorágine): cintas, recuadros, colores,
     // imágenes y vista en vivo lado a lado. Ver herramientas_md.js.

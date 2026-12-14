@@ -147,4 +147,5 @@ catalogos/
 
 # Texto de búsqueda de vocabulario generado por build_test.js
 busqueda_vocab.json
+pendientes.json
 .edrdg-cache/

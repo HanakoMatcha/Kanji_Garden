@@ -67,6 +67,7 @@ const CONTENT_DIR = "./content";
 const CATALOGOS_DIR = "./catalogos";
 // Texto de búsqueda de cada página de vocabulario; el workflow lo mete en contentIndex.json.
 const BUSQUEDA_VOCAB = "./busqueda_vocab.json";
+const PENDIENTES = "./pendientes.json";
 // Datos compactos para el analizador de frases (analizador.html); el workflow lo copia a
 // public/static/analizador.json. Así cada nodo del gráfico enlaza con su ficha del jardín.
 const DATOS_ANALIZADOR = "./analizador_datos.json";
@@ -99,6 +100,29 @@ function textoBusqueda(partes) {
 
 function nombreSeguro(s) {
   return String(s).normalize("NFC").replace(/[\/\\?%*:|"<>#&\s]/g, "_");
+}
+
+// Columna «Fuentes» (la rellenas en el editor): una fuente por línea o separadas por «;».
+// Se pinta al final de la ficha en letra pequeña y gris (clase fuente-glifo). Acepta
+// [texto](https://…), «Nombre | https://…» o una dirección suelta.
+function enlaceFuente(f) {
+  const enlace = (texto, url) => `<a href="${escaparHtml(url)}" target="_blank" rel="noopener">${escaparHtml(texto)}</a>`;
+  let m = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(f);
+  if (m) return enlace(m[1], m[2]);
+  m = /^(.+?)\s*\|\s*(https?:\/\/\S+)$/.exec(f);
+  if (m) return enlace(m[1], m[2]);
+  if (/^https?:\/\/\S+$/.test(f)) {
+    let nombre = f;
+    try { nombre = new URL(f).hostname.replace(/^www\./, ""); } catch {}
+    return enlace(nombre, f);
+  }
+  return escaparHtml(f).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+}
+function lineaFuentes(row) {
+  const fuentes = String(getValor(row, ["Fuentes", "Fuente", "Sources"]) || "")
+    .split(/\n|;/).map((f) => f.trim().replace(/^[-*•]\s*/, "")).filter(Boolean);
+  if (!fuentes.length) return "";
+  return `\n<p class="fuente-glifo">Fuente${fuentes.length > 1 ? "s" : ""}: ${fuentes.map(enlaceFuente).join(" · ")}.</p>\n`;
 }
 
 function yamlStr(s) {
@@ -1158,6 +1182,7 @@ ${notaHerencia}<p class="fuente-glifo">Fuente: Wiktionary, «Glyph origin» (CC 
 
 ` : ""}${etimologia}
 
+${lineaFuentes(row)}
 ${seccionPracticadorKanji(kanji)}
 ${seccionImagenes(kanji)}`;
 
@@ -1294,7 +1319,7 @@ ${bloqueTraducciones}
 
 **Kanjis:** ${kanjiLinks}
 **JLPT:** ${jlpt}
-`;
+${lineaFuentes(row)}`;
     escribirSiCambio(path.join(CONTENT_DIR, "vocab", `${nombreSeguro(palabra)}.md`), md);
     busquedaVocab[`vocab/${nombreSeguro(palabra)}.md`] = textoBusqueda([kana, es, en]);
   });
@@ -1452,7 +1477,7 @@ ${ejemplos.length > 0 ? `
 <div class="ejemplos-gramatica">
 ${ejemplos.join("\n")}
 </div>
-` : ""}`;
+` : ""}${lineaFuentes(row)}`;
       escribirSiCambio(path.join(CONTENT_DIR, "gramatica", `${slug}.md`), md);
     });
   } catch (err) {
@@ -1705,6 +1730,28 @@ ${["n5", "n4", "n3", "n2", "n1"]
     console.log(`Kanji enlazados cuya ficha no tiene significado (${enlacesAPorHacer.size}):`);
     for (const [c, desde] of enlacesAPorHacer) console.log(`  ${c} ← ${Array.from(desde).join(", ")}`);
   }
+  // Los mismos pendientes para la sección «Pendientes» del editor (/editor/pendientes.json).
+  const RUTA_ORIGEN = { "origen del glifo": "kanji", "kyūjitai": "kanji", "vocabulario": "vocab" };
+  const aOrigenes = (desde) =>
+    Array.from(desde).map((d) => {
+      const m = /^(.*) \(([^)]+)\)$/.exec(d);
+      if (!m) return { texto: d };
+      const carpeta = RUTA_ORIGEN[m[2]];
+      return { texto: m[1], motivo: m[2], ficha: carpeta ? `${carpeta}/${nombreSeguro(m[1])}` : null };
+    });
+  const aLista = (mapa) =>
+    Array.from(mapa)
+      .sort((a, b) => b[1].size - a[1].size)
+      .map(([c, desde]) => ({ c, desde: aOrigenes(desde) }));
+  fs.writeFileSync(
+    PENDIENTES,
+    JSON.stringify({
+      generado: new Date().toISOString(),
+      sinSignificado: aLista(enlacesAPorHacer),
+      sinFicha: aLista(kanjiSinFicha),
+    })
+  );
+  console.log(`Pendientes para el editor en ${PENDIENTES}`);
   console.log("Compilación finalizada.");
 }
 
