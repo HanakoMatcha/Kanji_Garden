@@ -1,0 +1,30 @@
+name: Revisar el sitio publicado (solo lectura)
+
+# Comprueba desde fuera qué sirve GitHub Pages: hojas de estilo, fuentes Jigmo, etc.
+on:
+  workflow_dispatch:
+  push:
+    branches: [blog-cuaderno]
+    paths: [".github/workflows/revisar_sitio.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Jigmo en el sitio publicado
+        run: |
+          B=https://hanakomatcha.github.io/Kanji_Garden
+          curl -fsSL "$B/kanji/" -o pagina.html || curl -fsSL "$B/" -o pagina.html
+          echo "Hojas de estilo enlazadas:"; grep -o '<link[^>]*\.css[^>]*>' pagina.html | head
+          for css in $(grep -o 'href="[^"]*\.css"' pagina.html | sed 's/href="//;s/"$//' | grep -v '^http' | sed 's|^\(\.\./\)*||;s|^/Kanji_Garden/||;s|^\./||' | sort -u); do
+            curl -fsSL "$B/$css" -o h.css || { echo "No se pudo bajar $css"; continue; }
+            echo "== $css: $(wc -c < h.css) B · @font-face Jigmo: $(grep -o 'font-family:Jigmo' h.css | wc -l)"
+            grep -o -- '--bodyFont:[^;}]*' h.css | head -3
+            grep -o 'url("[^"]*j0332[^"]*")[^}]*' h.css | head -2
+          done
+          echo "Trozo de la ext. J:"; curl -sS -o /dev/null -w "%{http_code} %{size_download} B %{content_type}\n" "$B/static/jigmo/j0332.woff2"
+          curl -sS -o /dev/null -w "jigmo.css: %{http_code}\n" "$B/static/jigmo/jigmo.css"
