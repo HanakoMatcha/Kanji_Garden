@@ -96,6 +96,9 @@ if (ARCHIVO_SIG) {
         "Trazos totales (Wikt)": celda("trazos"),
         "Mandarín pinyin (Wikt)": celda("pinyin"),
       };
+      // Lo que Unihan no trae (pinyin, trazos), del TSV.
+      if (!base["Mandarín pinyin (Wikt)"] && celda("pinyin")) base["Mandarín pinyin (Wikt)"] = celda("pinyin");
+      if (!base["Trazos totales (Wikt)"] && celda("trazos")) base["Trazos totales (Wikt)"] = celda("trazos");
       nombres.forEach((n, i) => { if (COLUMNAS[n] && celdas[i]) base[COLUMNAS[n]] = celdas[i]; });
       nuevas.push(base);
       continue;
