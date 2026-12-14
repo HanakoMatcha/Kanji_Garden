@@ -73,11 +73,16 @@
   var trabajando = false, progreso = null;
 
   // Baja (o pone al día) los paquetes indicados. Si se corta, la próxima vez sigue donde quedó.
-  function sincronizar(ids, silencioso) {
+  // reanudar: sigue una descarga a mano que se cortó (ya se aceptó, no vuelve a preguntar).
+  function sincronizar(ids, silencioso, reanudar) {
     if (trabajando) return Promise.resolve();
     trabajando = true;
+    detener = false;
+    if (!silencioso) { var ap = ajustes(); ap.pendiente = ids; guardarAjustes(ap); }
+    pedirPantalla();
     progreso = { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, texto: "Revisando…", silencioso: !!silencioso };
     pintarProgreso();
+    pintarPanel();
     var a = ajustes();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
     return leerIndice().then(function (ind) {
@@ -116,47 +121,100 @@
         progreso.total = tareas.length;
         progreso.totalBytes = tareas.reduce(function (s, t) { return s + t.bytes; }, 0);
         // Con datos móviles, siempre se pregunta antes, con lo que de verdad falta por bajar.
-        if (tareas.length && enDatosMoviles() &&
+        if (tareas.length && !reanudar && enDatosMoviles() &&
             !confirm("Estás con datos móviles. ¿Seguro que quieres bajar " + mb(progreso.totalBytes) + " (" +
               tareas.length + (tareas.length === 1 ? " archivo" : " archivos") + ") por datos?" + (silencioso ? " Es una actualización de lo que ya descargaste." : ""))) {
           var cancelado = new Error("cancelado"); cancelado.cancelado = true; throw cancelado;
         }
         progreso.texto = tareas.length ? "Descargando…" : "Ya estaba al día.";
         pintarProgreso();
-        return bajar(tareas);
+        return bajar(tareas).then(function () {
+          if (detener) { var d = new Error("detenido"); d.detenido = true; throw d; }
+        });
       }).then(function () {
         return Promise.all(lista.map(function (id) { return guardarMeta(id, metas[id]); }));
       }).then(function () {
         a = ajustes();
         lista.forEach(function (id) { a.paquetes[id] = { huella: porId[id].huella, fecha: Date.now() }; });
         a.ultimaRevision = Date.now();
+        delete a.pendiente;
         guardarAjustes(a);
         progreso.texto = progreso.fallos
           ? "Listo, con " + progreso.fallos + " archivos que no se pudieron bajar (se reintentan en la próxima revisión)."
           : (progreso.total ? "✓ Listo sin conexión." : "✓ Ya estaba al día.");
       });
     }).catch(function (e) {
+      if (e && e.detenido) {
+        Object.keys(metas).forEach(function (id) { guardarMeta(id, metas[id]); });
+        var a3 = ajustes(); delete a3.pendiente; guardarAjustes(a3);
+        progreso.texto = "Detenido. Lo que ya bajó se queda; si vuelves a descargar, sigue donde quedó.";
+        return;
+      }
       if (e && e.cancelado) {
         // No vuelve a preguntar hasta la próxima revisión (o hasta que lo pidas a mano).
-        var a2 = ajustes(); a2.ultimaRevision = Date.now(); guardarAjustes(a2);
+        var a2 = ajustes(); a2.ultimaRevision = Date.now(); delete a2.pendiente; guardarAjustes(a2);
         progreso.texto = "Cancelado: no se bajó nada.";
         return;
       }
       progreso.texto = "No se pudo completar: " + e.message + ". Se retomará donde quedó.";
     }).then(function () {
       trabajando = false;
+      soltarPantalla();
       pintarProgreso();
       pintarPanel();
     });
   }
 
   var metas = {};
+  var detener = false;
+  var esperaVisible = null;
+  function esperarVisible() {
+    if (!esperaVisible) {
+      Object.keys(metas).forEach(function (id) { guardarMeta(id, metas[id]); });
+      var antes = progreso.texto;
+      progreso.texto = "En pausa: vuelve a esta página para seguir.";
+      pintarProgreso();
+      esperaVisible = new Promise(function (listo) {
+        function mirar() {
+          if (document.hidden) return;
+          document.removeEventListener("visibilitychange", mirar);
+          esperaVisible = null;
+          progreso.texto = antes;
+          pintarProgreso();
+          pedirPantalla();
+          listo();
+        }
+        document.addEventListener("visibilitychange", mirar);
+      });
+    }
+    return esperaVisible;
+  }
+
+  // Mientras descarga, que la pantalla no se apague (si el navegador lo permite).
+  var candado = null;
+  function pedirPantalla() {
+    if (!navigator.wakeLock || document.hidden || candado) return;
+    navigator.wakeLock.request("screen").then(function (c) {
+      candado = c;
+      c.addEventListener("release", function () { candado = null; });
+    }).catch(function () {});
+  }
+  function soltarPantalla() { if (candado) { candado.release().catch(function () {}); candado = null; } }
+
+  // Si una descarga a mano se cortó (página cerrada o recargada), sigue sola al volver.
+  function reanudarPendiente() {
+    var a = ajustes();
+    if (trabajando || !a.pendiente || !a.pendiente.length || !navigator.onLine) return;
+    sincronizar(a.pendiente, false, true);
+  }
   function bajar(tareas) {
     var i = 0, desdeGuardado = 0;
     return caches.open(PAQUETES).then(function (paq) {
       return caches.open(EXTERNOS).then(function (ext) {
         function siguiente() {
-          if (i >= tareas.length) return Promise.resolve();
+          if (i >= tareas.length || detener) return Promise.resolve();
+          // Con la página fuera de la pantalla el navegador la congela: se pausa y se guarda lo hecho.
+          if (document.hidden) return esperarVisible().then(siguiente);
           var t = tareas[i++];
           var trabajo = t.externo
             ? ext.match(t.externo).then(function (ya) {
@@ -174,8 +232,8 @@
           return trabajo.catch(function () { progreso.fallos++; }).then(function () {
             progreso.hechos++;
             progreso.bytes += t.bytes;
-            // Cada 300 archivos se guarda lo hecho, para poder seguir si se corta.
-            if (++desdeGuardado >= 300) {
+            // Cada 100 archivos se guarda lo hecho, para poder seguir si se corta.
+            if (++desdeGuardado >= 100) {
               desdeGuardado = 0;
               Object.keys(metas).forEach(function (id) { guardarMeta(id, metas[id]); });
             }
@@ -266,6 +324,7 @@
       h += '<div class="kg-off-acciones">' +
         '<button type="button" class="kg-off-btn prim" data-accion="bajar"' + (trabajando ? " disabled" : "") + ">Descargar seleccionados</button>" +
         '<button type="button" class="kg-off-btn" data-accion="todo"' + (trabajando ? " disabled" : "") + ">Todo</button>" +
+        (trabajando ? '<button type="button" class="kg-off-btn peligro" data-accion="detener">⏹ Detener la descarga</button>' : "") +
         (Object.keys(a.paquetes).length ? '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando ? " disabled" : "") + ">Borrar lo descargado</button>" : "") +
         "</div>";
       if (a.ultimaRevision) h += '<p class="kg-off-nota">Última revisión: ' + new Date(a.ultimaRevision).toLocaleString() + "</p>";
@@ -284,6 +343,7 @@
     panel.querySelectorAll("[data-accion]").forEach(function (b) {
       b.onclick = function () {
         var acc = b.getAttribute("data-accion");
+        if (acc === "detener") { detener = true; b.disabled = true; b.textContent = "Deteniendo…"; return; }
         if (acc === "instalar" && avisoInstalar) { avisoInstalar.prompt(); avisoInstalar = null; return; }
         if (acc === "borrar") { if (confirm("¿Borrar todo lo descargado de este dispositivo?")) borrarTodo(); return; }
         var ids = acc === "todo"
@@ -357,6 +417,11 @@
   document.addEventListener("nav", alNavegar);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", alNavegar);
   else alNavegar();
-  window.addEventListener("online", function () { setTimeout(revisarSolo, 3000); });
+  window.addEventListener("online", function () { setTimeout(function () { reanudarPendiente(); revisarSolo(); }, 3000); });
+  // Al salir o esconder la página, se guarda lo ya bajado para no repetirlo al seguir.
+  function guardarAvance() { if (trabajando) Object.keys(metas).forEach(function (id) { guardarMeta(id, metas[id]); }); }
+  window.addEventListener("pagehide", guardarAvance);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) guardarAvance(); });
+  setTimeout(reanudarPendiente, 2000);
   setTimeout(revisarSolo, 5000);
 })();
