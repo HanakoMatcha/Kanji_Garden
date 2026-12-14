@@ -43,7 +43,7 @@ async function leerTabla(tabla) {
 const ETIQUETAS_IMG = {
   origin: "Origen",
   tensho: "Tenshō (sello pequeño)",
-  gyosho: "Gyōsho (semicursiva)",
+  gyousho: "Gyōsho (semicursiva)",
   sousho: "Sōsho (cursiva)",
   kso_images: "KSO",
 };
@@ -61,7 +61,7 @@ const TIPOS_GRAMATICA_ES = {
   "Auxiliary Verb": "Verbo auxiliar",
 };
 
-const ORDEN_IMG = ["origin", "tensho", "gyosho", "sousho", "kso_images"];
+const ORDEN_IMG = ["origin", "tensho", "gyousho", "sousho", "kso_images"];
 const CONTENT_DIR = "./content";
 // JSON con todas las entradas de cada catálogo filtrable; el workflow lo copia a public/static/catalogos.
 const CATALOGOS_DIR = "./catalogos";
