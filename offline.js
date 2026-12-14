@@ -228,7 +228,7 @@
   function soltarPantalla() { if (candado) { candado.release().catch(function () {}); candado = null; } }
 
   // ---------------------------------------------------------- segundo plano (Background Fetch)
-  var POR_TANDA = 3000, ACTIVAS = 4, segundoPlano = false, vigilando = null;
+  var POR_TANDA = 3000, ACTIVAS = 4, segundoPlano = false, vigilando = null, totalSP = 0, yaPintadoSP = false;
   function registroSW() {
     return "serviceWorker" in navigator ? navigator.serviceWorker.getRegistration(RUTA_BASE) : Promise.resolve(null);
   }
@@ -326,7 +326,7 @@
             return lanzarSiguientes(reg);
           }
           if (!ids.length) {
-            clearInterval(vigilando); vigilando = null; segundoPlano = false;
+            clearInterval(vigilando); vigilando = null; segundoPlano = false; totalSP = 0; yaPintadoSP = false;
             return cancelacionSegundoPlano().then(function (cancelada) {
               if (cancelada) {
                 progreso = progreso || { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, silencioso: false };
@@ -344,11 +344,14 @@
             var bajado = 0, total = 0;
             rs.forEach(function (r) { if (r) { bajado += r.downloaded || 0; total += r.downloadTotal || 0; } });
             progreso = progreso || { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, silencioso: false };
-            var totalT = cola ? cola.total : ids.length, hechas = totalT - enCola - ids.length;
-            progreso.texto = "En segundo plano: tanda " + Math.min(totalT, hechas + 1) + " de " + totalT + " (" + mb(bajado) + " de la actual)" +
-              ". Puedes cerrar esta página.";
+            var totalT = Math.max(totalSP, cola ? cola.total : 0, ids.length), hechas = Math.max(0, totalT - enCola - ids.length);
+            totalSP = totalT;
+            progreso.total = totalT;
+            progreso.hechos = hechas;
+            progreso.texto = "En segundo plano: " + (ids.length === 1 ? "tanda " + (hechas + 1) : "tandas " + (hechas + 1) + "–" + (hechas + ids.length)) +
+              " de " + totalT + " en marcha (" + mb(bajado) + " bajados en ellas) · " + hechas + " de " + totalT + " terminadas. Puedes cerrar esta página.";
             pintarProgreso();
-            pintarPanel();
+            if (!yaPintadoSP) { yaPintadoSP = true; pintarPanel(); }
           });
         });
       });
@@ -511,7 +514,10 @@
       if (a.ultimaRevision) h += '<p class="kg-off-nota">Última revisión: ' + new Date(a.ultimaRevision).toLocaleString() + "</p>";
     }
     h += '<div class="kg-off-progreso"></div><p class="kg-off-nota kg-off-espacio"></p></div>';
+    // Al repintar, la caja conserva por dónde ibas (si no, salta arriba cada vez).
+    var cajaVieja = panel.querySelector(".kg-off-caja"), desplazado = cajaVieja ? cajaVieja.scrollTop : 0;
     panel.innerHTML = h;
+    if (desplazado) panel.querySelector(".kg-off-caja").scrollTop = desplazado;
     pintarProgreso();
     if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) {
       var n = panel.querySelector(".kg-off-espacio");
@@ -564,7 +570,7 @@
     if (!progreso) return;
     var p = progreso;
     var pct = p.total ? Math.floor((p.hechos / p.total) * 100) : (trabajando ? 0 : 100);
-    var txt = p.texto + (p.total && trabajando ? " " + p.hechos.toLocaleString() + " / " + p.total.toLocaleString() + " archivos · " + mb(p.bytes) + " de " + mb(p.totalBytes) : "");
+    var txt = p.texto + (p.total && trabajando && !segundoPlano ? " " + p.hechos.toLocaleString() + " / " + p.total.toLocaleString() + " archivos · " + mb(p.bytes) + " de " + mb(p.totalBytes) : "");
     if (panel && !panel.hidden) {
       var caja = panel.querySelector(".kg-off-progreso");
       if (caja) caja.innerHTML = '<div class="kg-off-barra"><span style="width:' + pct + '%"></span></div><p class="kg-off-nota">' + txt + "</p>";
