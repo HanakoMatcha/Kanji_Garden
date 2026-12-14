@@ -1,0 +1,29 @@
+name: Prueba 教育雲 (solo lectura)
+
+# Descarga unas pocas páginas de pedia.cloud.edu.tw para estudiar su estructura.
+# No toca Supabase. Se lanza a mano o al cambiar este archivo o el script en blog-cuaderno.
+on:
+  workflow_dispatch:
+  push:
+    branches: [blog-cuaderno]
+    paths: [".github/workflows/edu_prueba.yml", "scripts/edu_explorar.mjs"]
+
+permissions:
+  contents: read
+
+jobs:
+  explorar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargar páginas de prueba
+        run: node scripts/edu_explorar.mjs edu 日 𢎘 𧮫 龠 𠂉
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edu-paginas
+          path: edu
+          retention-days: 3
