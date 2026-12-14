@@ -14,7 +14,7 @@
   var RUTA_BASE = new URL(BASE).pathname;
   var PAQUETES = "kg-paquetes", EXTERNOS = "kg-externos", META = "kg-meta";
   var HORAS_ENTRE_REVISIONES = 24;
-  var SIMULTANEAS = 6;
+  var SIMULTANEAS = 12;
   var AJUSTES = "kg-offline";
 
   function ajustes() {
@@ -228,43 +228,82 @@
   function soltarPantalla() { if (candado) { candado.release().catch(function () {}); candado = null; } }
 
   // ---------------------------------------------------------- segundo plano (Background Fetch)
-  var MAX_TANDAS = 4, segundoPlano = false, vigilando = null;
+  var POR_TANDA = 3000, ACTIVAS = 4, segundoPlano = false, vigilando = null;
   function registroSW() {
     return "serviceWorker" in navigator ? navigator.serviceWorker.getRegistration(RUTA_BASE) : Promise.resolve(null);
   }
-  // Chrome admite pocas descargas en segundo plano a la vez por sitio: como mucho 4 tandas.
-  // Para cada tanda se deja en kg-meta un mapa archivo → paquete, que lee sw.js al terminar.
+  // Descargas en segundo plano: por tandas, para que lo bajado se guarde cada poco y una cancelación
+  // no tire todo. Chrome solo deja lanzarlas desde la página y admite pocas a la vez por sitio:
+  // se lanzan ACTIVAS a la vez; las demás esperan en una cola (kg-meta, «sp-cola») y se lanzan
+  // mientras el sitio esté abierto, o la próxima vez que se abra.
   function lanzarSegundoPlano(tareas, porId) {
     return registroSW().then(function (reg) {
       if (!reg || !reg.backgroundFetch || !reg.active) return false;
-      var n = Math.min(MAX_TANDAS, Math.ceil(tareas.length / 2000)), tam = Math.ceil(tareas.length / n);
-      var sello = Date.now(), lanzadas = 0, tandas = [];
-      for (var k = 0; k < n; k++) tandas.push(tareas.slice(k * tam, (k + 1) * tam));
+      var sello = Date.now(), tandas = [];
       var nombres = Object.keys(tareas.reduce(function (o, t) { o[(porId[t.id] && porId[t.id].nombre) || t.id] = 1; return o; }, {}));
+      var titulo = "Kanji Garden · " + (nombres.length === 1 ? nombres[0] : "sin conexión");
+      for (var k = 0; k * POR_TANDA < tareas.length; k++) {
+        var ts = tareas.slice(k * POR_TANDA, (k + 1) * POR_TANDA), mapa = {};
+        tandas.push({
+          id: "kg|sp|" + sello + "|" + (k + 1),
+          titulo: titulo,
+          peticiones: ts.map(function (x) {
+            mapa[x.externo ? "@" + x.externo : x.ruta] = x.id;
+            return x.externo ? [x.externo, 1] : [urlDe(x.ruta) + "?kg-sync=" + x.huella, 0];
+          }),
+          mapa: mapa
+        });
+      }
       return caches.open(META).then(function (cm) {
-        return tandas.reduce(function (cadena, ts, k) {
-          return cadena.then(function () {
-            var idSP = "kg|sp|" + sello + "|" + (k + 1), mapa = {};
-            var peticiones = ts.map(function (x) {
-              mapa[x.externo ? "@" + x.externo : x.ruta] = x.id;
-              return x.externo ? new Request(x.externo, { mode: "cors" }) : urlDe(x.ruta) + "?kg-sync=" + x.huella;
-            });
-            return cm.put(BASE + "sp/" + idSP, new Response(JSON.stringify(mapa), { headers: { "Content-Type": "application/json" } }))
-              .then(function () {
-                return reg.backgroundFetch.fetch(idSP, peticiones, {
-                  title: "Kanji Garden · " + (nombres.length === 1 ? nombres[0] : "sin conexión") + (n > 1 ? " (" + (k + 1) + "/" + n + ")" : ""),
-                  icons: [{ src: BASE + "icon-192.png", sizes: "192x192", type: "image/png" }],
-                });
-              }).then(function () { lanzadas++; });
-          });
-        }, Promise.resolve());
-      }).then(function () { return lanzadas > 0; }, function (e) {
-        // Si no se pudo lanzar ninguna (permiso, espacio…), se baja aquí; si alguna sí, lo que
-        // falte se completa al terminar, desde la página.
-        console.warn("Kanji Garden: sin descarga en segundo plano", e);
-        return lanzadas > 0;
+        return cm.put(BASE + "sp-cola", new Response(JSON.stringify({ total: tandas.length, tandas: tandas }), { headers: { "Content-Type": "application/json" } }));
+      }).then(function () {
+        return lanzarSiguientes(reg);
+      }).then(function (lanzadas) {
+        if (lanzadas > 0) return true;
+        return caches.open(META).then(function (cm) { return cm.delete(BASE + "sp-cola"); }).then(function () { return false; });
+      });
+    }).catch(function (e) { console.warn("Kanji Garden: sin descarga en segundo plano", e); return false; });
+  }
+  // Si se canceló desde la notificación de Chrome, no se sigue desde la página.
+  function cancelacionSegundoPlano() {
+    return caches.open(META).then(function (cm) {
+      return cm.match(BASE + "sp-cancelada").then(function (r) {
+        if (!r) return false;
+        var a = ajustes(); delete a.pendiente; guardarAjustes(a);
+        return cm.delete(BASE + "sp-cancelada").then(function () { return true; });
       });
     }).catch(function () { return false; });
+  }
+  function lanzarSiguientes(reg) {
+    return caches.open(META).then(function (cm) {
+      return cm.match(BASE + "sp-cola").then(function (r) { return r ? r.json() : null; }).then(function (cola) {
+        if (!cola || !cola.tandas.length) return 0;
+        return idsSegundoPlano().then(function (ids) {
+          var lanzadas = 0;
+          function una() {
+            if (!cola.tandas.length || ids.length + lanzadas >= ACTIVAS) return Promise.resolve();
+            var t = cola.tandas[0], n = cola.total - cola.tandas.length + 1;
+            return cm.put(BASE + "sp/" + t.id, new Response(JSON.stringify(t.mapa), { headers: { "Content-Type": "application/json" } }))
+              .then(function () {
+                return reg.backgroundFetch.fetch(t.id, t.peticiones.map(function (x) { return x[1] ? new Request(x[0], { mode: "cors" }) : x[0]; }), {
+                  title: t.titulo + " (" + n + "/" + cola.total + ")",
+                  icons: [{ src: BASE + "icon-192.png", sizes: "192x192", type: "image/png" }]
+                });
+              }).then(function () { cola.tandas.shift(); lanzadas++; return una(); });
+          }
+          return una().catch(function (e) { console.warn("Kanji Garden: no se pudo lanzar una tanda en segundo plano", e); })
+            .then(function () {
+              return (cola.tandas.length
+                ? cm.put(BASE + "sp-cola", new Response(JSON.stringify(cola), { headers: { "Content-Type": "application/json" } }))
+                : cm.delete(BASE + "sp-cola")).then(function () { return lanzadas; });
+            });
+        });
+      });
+    });
+  }
+  function colaSegundoPlano() {
+    return caches.open(META).then(function (cm) { return cm.match(BASE + "sp-cola"); })
+      .then(function (r) { return r ? r.json() : null; }).catch(function () { return null; });
   }
   function idsSegundoPlano() {
     return registroSW().then(function (reg) {
@@ -279,21 +318,35 @@
     if (vigilando) return;
     function mirar() {
       registroSW().then(function (reg) {
-        return idsSegundoPlano().then(function (ids) {
+        return Promise.all([idsSegundoPlano(), colaSegundoPlano()]).then(function (par) {
+          var ids = par[0], cola = par[1], enCola = cola ? cola.tandas.length : 0;
+          if (!ids.length && enCola) {
+            // Hay tandas esperando y ninguna corriendo: se le pide a sw.js que siga.
+            segundoPlano = true;
+            return lanzarSiguientes(reg);
+          }
           if (!ids.length) {
             clearInterval(vigilando); vigilando = null; segundoPlano = false;
-            pintarPanel();
-            var a = ajustes();
-            if (a.pendiente && a.pendiente.length) sincronizar(a.pendiente, false, true);
-            return;
+            return cancelacionSegundoPlano().then(function (cancelada) {
+              if (cancelada) {
+                progreso = progreso || { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, silencioso: false };
+                progreso.texto = "Descarga cancelada. Lo que ya bajó se queda; si vuelves a descargar, sigue donde quedó.";
+                pintarProgreso();
+              }
+              pintarPanel();
+              var a = ajustes();
+              if (!cancelada && a.pendiente && a.pendiente.length) sincronizar(a.pendiente, false, true);
+            });
           }
           segundoPlano = true;
+          if (ids.length < ACTIVAS && enCola) lanzarSiguientes(reg);
           return Promise.all(ids.map(function (i) { return reg.backgroundFetch.get(i); })).then(function (rs) {
             var bajado = 0, total = 0;
             rs.forEach(function (r) { if (r) { bajado += r.downloaded || 0; total += r.downloadTotal || 0; } });
             progreso = progreso || { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, silencioso: false };
-            progreso.texto = "En segundo plano: " + mb(bajado) + " bajados (" + ids.length + (ids.length === 1 ? " tanda pendiente" : " tandas pendientes") +
-              "). Puedes cerrar esta página.";
+            var totalT = cola ? cola.total : ids.length, hechas = totalT - enCola - ids.length;
+            progreso.texto = "En segundo plano: tanda " + Math.min(totalT, hechas + 1) + " de " + totalT + " (" + mb(bajado) + " de la actual)" +
+              ". Puedes cerrar esta página.";
             pintarProgreso();
             pintarPanel();
           });
@@ -304,7 +357,7 @@
     mirar();
   }
   function detenerSegundoPlano() {
-    return registroSW().then(function (reg) {
+    return caches.open(META).then(function (cm) { return cm.delete(BASE + "sp-cola"); }).then(registroSW).then(function (reg) {
       return idsSegundoPlano().then(function (ids) {
         return Promise.all(ids.map(function (i) {
           return reg.backgroundFetch.get(i).then(function (r) { return r && r.abort(); });
@@ -318,8 +371,9 @@
   function reanudarPendiente() {
     var a = ajustes();
     if (trabajando || !a.pendiente || !a.pendiente.length || !navigator.onLine) return;
-    idsSegundoPlano().then(function (ids) {
-      if (ids.length) vigilarSegundoPlano();
+    Promise.all([idsSegundoPlano(), colaSegundoPlano(), cancelacionSegundoPlano()]).then(function (par) {
+      if (par[2]) return;
+      if (par[0].length || (par[1] && par[1].tandas.length)) vigilarSegundoPlano();
       else if (!trabajando) sincronizar(a.pendiente, false, true);
     });
   }

@@ -9,7 +9,6 @@
 // Uso: node scripts/adelgazar_paginas.mjs public
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { optimize } from "svgo";
 
 const raiz = process.argv[2] || "public";
@@ -71,8 +70,9 @@ const juntables = archivosCss.filter((f) => {
 let archivoJunto = null;
 if (juntables.length > 1) {
   const contenido = juntables.map((f) => fs.readFileSync(f, "utf8")).join("\n");
-  const hash = crypto.createHash("sha1").update(contenido).digest("hex").slice(0, 10);
-  archivoJunto = path.join(raiz, `estilos-${hash}.css`);
+  // Nombre fijo: con una huella en el nombre, cualquier cambio de CSS cambiaba las ~28 000 páginas
+  // y la app sin conexión tenía que volver a bajarlas todas. GitHub Pages lo cachea solo 10 min.
+  archivoJunto = path.join(raiz, "estilos.css");
   fs.writeFileSync(archivoJunto, contenido);
   console.log(`Hojas de estilo juntadas: ${juntables.length} → ${path.basename(archivoJunto)} (${(contenido.length / 1024).toFixed(0)} KB)`);
 }
@@ -119,6 +119,12 @@ for (const p of paginas) {
       conCss++;
     } else if (links.length) sinCss++;
   }
+
+  // 4. La fecha de Quartz en las páginas generadas es la hora de la compilación (fecha del
+  //    archivo): no dice nada y hacía que todas las páginas cambiaran en cada compilación.
+  //    El blog la conserva (viene de su «date:»).
+  const rel = path.relative(raiz, p).split(path.sep).join("/");
+  if (!rel.startsWith("blog/")) html = html.replace(/<time datetime="[^"]*">[^<]*<\/time>/g, "");
 
   if (portadas.has(path.normalize(p))) {
     const m = /<div class="page-listing\b/.exec(html);

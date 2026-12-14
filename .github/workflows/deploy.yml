@@ -981,15 +981,15 @@ jobs:
             const path = require("path");
             const crypto = require("crypto");
             // Los scripts van como archivos aparte en /static/kg/ y cada página solo los enlaza.
+            // Sin «?v=»: con la versión en la dirección, cada cambio de un script cambiaba las ~28 000
+            // páginas y la app sin conexión las volvía a bajar todas. GitHub Pages los cachea 10 min.
             // Antes se copiaban enteros dentro de cada HTML (~70 KB por página, ~1.7 GB en total).
             const scripts = ["practicador.js", "catalogo.js", "visitas.js", "notas.js", "buscador_quartz.js", "offline.js"];
             const dirKg = path.join("public", "static", "kg");
             fs.mkdirSync(dirKg, { recursive: true });
-            const version = {};
             for (const s of scripts) {
               const txt = fs.readFileSync(s, "utf8");
               fs.writeFileSync(path.join(dirKg, s), txt);
-              version[s] = crypto.createHash("sha1").update(txt).digest("hex").slice(0, 8);
             }
             const etiquetaPara = (p) => {
               const rel = path.relative(path.dirname(p), dirKg).split(path.sep).join("/") || ".";
@@ -997,7 +997,7 @@ jobs:
               return "<link rel=\"manifest\" href=\"" + raizSitio + "/manifest.webmanifest\"><meta name=\"theme-color\" content=\"#6a8f58\">" +
                 "<link rel=\"apple-touch-icon\" href=\"" + raizSitio + "/icon-192.png\">" +
                 "<script data-persist defer src=\"https://cdn.jsdelivr.net/npm/hanzi-writer@3.7/dist/hanzi-writer.min.js\"></script>" +
-                scripts.map((s) => "<script data-persist src=\"" + rel + "/" + s + "?v=" + version[s] + "\"></script>").join("");
+                scripts.map((s) => "<script data-persist src=\"" + rel + "/" + s + "\"></script>").join("");
             };
             const firma = " · Adapted and expanded by Arantxa De Haro · Contacto: <a href=\"mailto:kanjigarden.notif@gmail.com\">kanjigarden.notif@gmail.com</a>";
             let n = 0;

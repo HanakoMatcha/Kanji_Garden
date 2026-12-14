@@ -9,7 +9,7 @@
 //
 // Las páginas se guardan con una clave sin «.html» ni «index», para que «kanji/日»,
 // «kanji/日.html» y la petición de Quartz al navegar sean la misma.
-const VERSION = "kg-sw-2";
+const VERSION = "kg-sw-3";
 const PAQUETES = "kg-paquetes";
 const VISITAS = "kg-visitas";
 const EXTERNOS = "kg-externos";
@@ -38,8 +38,28 @@ async function buscarGuardado(url) {
   return (await c.match(k)) || (await (await caches.open(VISITAS)).match(k));
 }
 
+// El código y los estilos del sitio: primero la red (así llegan los arreglos al momento) y, si no
+// hay red o tarda más de 4 s, lo guardado.
+const CODIGO = /\/(static\/kg\/[^/]+\.js|estilos(-[0-9a-f]+)?\.css|manifest\.webmanifest)$/;
+async function primeroRed(req, k) {
+  const guardado = async () => (await (await caches.open(PAQUETES)).match(k)) || (await (await caches.open(VISITAS)).match(k));
+  try {
+    const res = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("lento")), 4000))]);
+    if (res.ok && res.type === "basic" && !res.redirected) {
+      const copia = res.clone();
+      (await caches.open((await (await caches.open(PAQUETES)).match(k)) ? PAQUETES : VISITAS)).put(k, copia);
+    }
+    return res;
+  } catch (e) {
+    const g = await guardado();
+    if (g) return g;
+    throw e;
+  }
+}
+
 async function delSitio(req) {
   const k = clave(req.url);
+  if (CODIGO.test(new URL(req.url).pathname)) return primeroRed(req, k);
   // 1) Lo descargado en paquetes: al instante y sin red (se actualiza con la sincronización).
   const enPaquete = await (await caches.open(PAQUETES)).match(k);
   if (enPaquete) return enPaquete;
@@ -150,16 +170,33 @@ async function guardarSegundoPlano(reg) {
   return fallos;
 }
 
+// Chrome no deja lanzar descargas en segundo plano desde aquí: las tandas que quedan en la cola
+// las lanza offline.js la próxima vez que se abre el sitio.
+async function quedanEnCola() { return !!(await caches.match(self.location.origin + BASE + "sp-cola")); }
 self.addEventListener("backgroundfetchsuccess", (ev) => {
   if (!ev.registration.id.startsWith("kg|")) return;
-  ev.waitUntil(guardarSegundoPlano(ev.registration).then(() =>
-    ev.updateUI({ title: "Kanji Garden: listo sin conexión" })));
+  ev.waitUntil(guardarSegundoPlano(ev.registration).then(async () => {
+    const activas = (await self.registration.backgroundFetch.getIds()).filter((i) => i.startsWith("kg|") && i !== ev.registration.id).length;
+    const cola = await quedanEnCola();
+    await ev.updateUI({ title: !cola && !activas ? "Kanji Garden: listo sin conexión"
+      : activas ? "Kanji Garden: tanda lista, siguen las demás" : "Kanji Garden: tanda lista; abre el sitio para seguir con la siguiente" });
+  }));
 });
 self.addEventListener("backgroundfetchfail", (ev) => {
   if (!ev.registration.id.startsWith("kg|")) return;
-  // Lo que sí bajó se guarda; lo demás se completa al abrir el sitio.
+  // Lo que sí bajó se guarda; lo que falló se completa al abrir el sitio.
   ev.waitUntil(guardarSegundoPlano(ev.registration).then(() =>
-    ev.updateUI({ title: "Kanji Garden: faltan archivos; se completan al abrir el sitio" })));
+    ev.updateUI({ title: "Kanji Garden: faltaron archivos; se completan al abrir el sitio" })));
+});
+self.addEventListener("backgroundfetchabort", (ev) => {
+  if (!ev.registration.id.startsWith("kg|")) return;
+  // Cancelada desde la notificación: se cancela todo lo que quedaba en la cola.
+  ev.waitUntil(caches.open("kg-meta").then((cm) => Promise.all([
+    cm.delete(self.location.origin + BASE + "sp-cola"),
+    cm.delete(self.location.origin + BASE + "sp/" + ev.registration.id),
+    // Aviso para offline.js: no seguir la descarga desde la página.
+    cm.put(self.location.origin + BASE + "sp-cancelada", new Response("1")),
+  ])));
 });
 self.addEventListener("backgroundfetchclick", (ev) => {
   ev.waitUntil(self.clients.openWindow(BASE));
