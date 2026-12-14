@@ -106,6 +106,12 @@
       }, Promise.resolve()).then(function () {
         progreso.total = tareas.length;
         progreso.totalBytes = tareas.reduce(function (s, t) { return s + t.bytes; }, 0);
+        // Con datos móviles, siempre se pregunta antes, con lo que de verdad falta por bajar.
+        if (tareas.length && enDatosMoviles() &&
+            !confirm("Estás con datos móviles. ¿Seguro que quieres bajar " + mb(progreso.totalBytes) + " (" +
+              tareas.length + " archivos) por datos?" + (silencioso ? " Es una actualización de lo que ya descargaste." : ""))) {
+          var cancelado = new Error("cancelado"); cancelado.cancelado = true; throw cancelado;
+        }
         progreso.texto = tareas.length ? "Descargando…" : "Ya estaba al día.";
         pintarProgreso();
         return bajar(tareas);
@@ -121,6 +127,12 @@
           : (progreso.total ? "✓ Listo sin conexión." : "✓ Ya estaba al día.");
       });
     }).catch(function (e) {
+      if (e && e.cancelado) {
+        // No vuelve a preguntar hasta la próxima revisión (o hasta que lo pidas a mano).
+        var a2 = ajustes(); a2.ultimaRevision = Date.now(); guardarAjustes(a2);
+        progreso.texto = "Cancelado: no se bajó nada.";
+        return;
+      }
       progreso.texto = "No se pudo completar: " + e.message + ". Se retomará donde quedó.";
     }).then(function () {
       trabajando = false;
@@ -239,7 +251,7 @@
       });
       h += "</ul>";
       h += '<label class="kg-off-opcion"><input type="checkbox" data-ajuste="datosMoviles"' + (a.datosMoviles ? " checked" : "") +
-        "> Actualizar también con datos móviles <small>(si no, las actualizaciones esperan al wifi; lo que descargas a mano baja siempre)</small></label>";
+        "> Actualizar también con datos móviles <small>(si no, esperan al wifi; con datos siempre te pregunta antes cuántos MB va a bajar)</small></label>";
       h += '<div class="kg-off-acciones">' +
         '<button type="button" class="kg-off-btn prim" data-accion="bajar"' + (trabajando ? " disabled" : "") + ">Descargar seleccionados</button>" +
         '<button type="button" class="kg-off-btn" data-accion="todo"' + (trabajando ? " disabled" : "") + ">Todo</button>" +
@@ -268,9 +280,10 @@
           : Array.prototype.map.call(panel.querySelectorAll(".kg-off-lista input:checked"), function (c) { return c.value; });
         if (ids.indexOf("base") === -1) ids.unshift("base");
         var total = indice.paquetes.filter(function (p) { return ids.indexOf(p.id) !== -1; }).reduce(function (s, p) { return s + p.bytes; }, 0);
-        var aviso = "Se descargarán hasta " + mb(total) + (enDatosMoviles() ? " con datos móviles" : "") +
+        var aviso = "Se descargarán hasta " + mb(total) +
           ". Deja esta página abierta hasta que termine (si se corta, sigue donde quedó). ¿Seguir?";
-        if (total > 30 * 1048576 && !confirm(aviso)) return;
+        // Con datos móviles la pregunta llega después, ya con lo que de verdad falta por bajar.
+        if (!enDatosMoviles() && total > 30 * 1048576 && !confirm(aviso)) return;
         sincronizar(ids, false);
       };
     });
