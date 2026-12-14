@@ -1,0 +1,75 @@
+// Consulta de solo lectura en 教育百科 (pedia.cloud.edu.tw, del Ministerio de Educación de
+// Taiwán). Su robots.txt deja leer las páginas /Entry/Detail; vamos de una en una y con pausa.
+// Saca los datos factuales (radical, trazos, pinyin, variantes) y un extracto corto de la
+// primera definición, solo para redactar nosotras el significado en español: las
+// definiciones son CC BY-NC-ND 3.0 TW y no se copian ni se traducen a las fichas.
+// No escribe nada en Supabase.
+//
+// Uso: node scripts/edu_consultar.mjs <pendientes.json o -> [caracteres extra…]
+import fs from "fs";
+
+const [fuente, ...extra] = process.argv.slice(2);
+const BASE = "https://pedia.cloud.edu.tw";
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let lista = [];
+if (fuente && fuente !== "-" && fs.existsSync(fuente)) {
+  const p = JSON.parse(fs.readFileSync(fuente, "utf8"));
+  lista = [...p.sinSignificado.map((x) => [x.c, "sin significado"]), ...p.sinFicha.map((x) => [x.c, "sin ficha"])];
+}
+lista.push(...extra.map((c) => [c, "extra"]));
+
+const aLineas = (h) =>
+  h.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .split("\n").map((l) => l.trim()).filter(Boolean)
+    .filter((l) => !/^[ㄅ-ㄩˊˇˋ˙]+$/.test(l)); // el zhuyin que va entre carácter y carácter
+
+const tras = (l, etiqueta) => {
+  const i = l.indexOf(etiqueta);
+  return i === -1 ? "" : l[i + 1] || "";
+};
+
+function analizar(lineas) {
+  const texto = lineas.join("");
+  const d = {
+    radical: tras(lineas, "部首"),
+    resto: tras(lineas, "部首外筆畫"),
+    trazos: tras(lineas, "總筆畫"),
+    pinyin: tras(lineas, "漢語拼音") || (/漢語拼音：([a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]+)/i.exec(texto) || [])[1] || "",
+    diccionarios: [...new Set(texto.match(/教育部[^_：「」\s]{2,12}(?=_)/g) || [])].join("、"),
+    definicion: "",
+    variantes: "",
+  };
+  // Primera definición: lo que sigue a «解釋：» o «正字釋義：» (la página la repite troceada después).
+  const m = /(?:正字釋義|解釋)：(.+?)(?:資料來源|相關異體字)/.exec(texto);
+  if (m) d.definicion = m[1].replace(/\s+/g, "").slice(0, 90);
+  const v = /相關異體字：(.+?)資料來源/.exec(texto);
+  if (v) d.variantes = v[1].replace(/[、\s]+/g, " ").trim();
+  return d;
+}
+
+const filas = [];
+for (const [c, motivo] of lista) {
+  await esperar(2000);
+  let estado = "";
+  try {
+    const r = await fetch(`${BASE}/Entry/Detail?title=${encodeURIComponent(c)}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; kanji-garden-consulta)" },
+    });
+    estado = r.status;
+    if (r.status === 429) { console.log("429: el sitio pide parar. Me detengo aquí."); break; }
+    if (!r.ok) { filas.push({ c, motivo, estado }); continue; }
+    filas.push({ c, motivo, estado, ...analizar(aLineas(await r.text())) });
+  } catch (e) {
+    filas.push({ c, motivo, estado: "error " + e.message });
+  }
+}
+
+const enc = filas.filter((f) => f.estado === 200 && (f.trazos || f.definicion));
+console.log(`Consultados ${filas.length}: con datos ${enc.length}, sin página ${filas.length - enc.length}`);
+console.log(["kanji", "motivo", "radical", "trazos", "resto", "pinyin", "variantes", "diccionarios", "definicion"].join("\t"));
+for (const f of filas)
+  console.log([f.c, f.motivo, f.radical || "", f.trazos || "", f.resto || "", f.pinyin || "", f.variantes || "", f.diccionarios || (f.estado === 200 ? "" : `(${f.estado})`), f.definicion || ""].join("\t"));

@@ -1,29 +1,26 @@
 name: Prueba 教育雲 (solo lectura)
 
-# Descarga unas pocas páginas de pedia.cloud.edu.tw para estudiar su estructura.
+# Consulta en pedia.cloud.edu.tw los kanji pendientes del editor y deja los datos en el log.
 # No toca Supabase. Se lanza a mano o al cambiar este archivo o el script en blog-cuaderno.
 on:
   workflow_dispatch:
   push:
     branches: [blog-cuaderno]
-    paths: [".github/workflows/edu_prueba.yml", "scripts/edu_explorar.mjs"]
+    paths: [".github/workflows/edu_prueba.yml", "scripts/edu_consultar.mjs"]
 
 permissions:
   contents: read
 
 jobs:
-  explorar:
+  consultar:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Descargar páginas de prueba
-        run: node scripts/edu_explorar.mjs edu 日 𢎘 𧮫 龠
-      - uses: actions/upload-artifact@v4
-        with:
-          name: edu-paginas
-          path: edu
-          retention-days: 3
+      - name: Pendientes publicados en el editor
+        run: curl -fsSL --retry 3 -o pendientes.json https://hanakomatcha.github.io/Kanji_Garden/editor/pendientes.json
+      - name: Consultar 教育百科
+        run: node scripts/edu_consultar.mjs pendientes.json 𣎵
