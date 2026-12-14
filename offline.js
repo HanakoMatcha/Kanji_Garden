@@ -58,6 +58,15 @@
     });
   }
   function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+  function haySesionEditor() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (/^sb-.+-auth-token$/.test(k) && localStorage.getItem(k)) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
   function enDatosMoviles() { var c = navigator.connection; return !!(c && c.type === "cellular"); }
 
   // ------------------------------------------------------------------ sincronización
@@ -238,6 +247,8 @@
       "<p class=\"kg-off-nota\">Lo que descargues se queda en este dispositivo y se pone al día solo cada " + HORAS_ENTRE_REVISIONES +
       " h cuando haya conexión. Lo que visitas también se guarda. Las notas, el editor y el contador necesitan conexión.</p>";
     if (avisoInstalar) h += '<p><button type="button" class="kg-off-btn prim" data-accion="instalar">Instalar como app</button></p>';
+    // Acceso al editor: solo si en este dispositivo ya hay una sesión iniciada en él.
+    if (haySesionEditor()) h += '<p><a class="kg-off-btn" href="' + BASE + 'editor/">✏️ Abrir el editor</a> <small>(necesita conexión)</small></p>';
     if (error) h += '<p class="kg-off-mal">' + error + "</p>";
     if (!indice) h += "<p>Cargando paquetes…</p>";
     else {
@@ -331,7 +342,7 @@
     ".kg-off-estado{color:var(--secondary);font-size:.8rem}" +
     ".kg-off-opcion{display:flex;gap:8px;align-items:center;font-size:.88rem;margin:.4rem 0}" +
     ".kg-off-acciones{display:flex;gap:8px;flex-wrap:wrap;margin:.6rem 0}" +
-    ".kg-off-btn{font:inherit;font-size:.88rem;padding:6px 14px;border-radius:8px;cursor:pointer;border:1px solid var(--lightgray);background:transparent;color:var(--darkgray)}" +
+    ".kg-off-btn{font:inherit;font-size:.88rem;padding:6px 14px;border-radius:8px;cursor:pointer;display:inline-block;text-decoration:none;border:1px solid var(--lightgray);background:transparent;color:var(--darkgray)}" +
     ".kg-off-btn.prim{border-color:var(--secondary);color:var(--secondary);font-weight:600}" +
     ".kg-off-btn.peligro{color:#d33}" +
     ".kg-off-btn:disabled{opacity:.5;cursor:default}" +
