@@ -67,6 +67,7 @@
       return c.put(claveMeta(id), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
     });
   }
+  function mb4(n) { return (n / 1048576).toFixed(4) + " MB"; }
   function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
   function haySesionEditor() {
     try {
@@ -245,6 +246,7 @@
       for (var k = 0; k * POR_TANDA < tareas.length; k++) {
         var ts = tareas.slice(k * POR_TANDA, (k + 1) * POR_TANDA), mapa = {};
         tandas.push({
+          bytes: ts.reduce(function (n, x) { return n + (x.bytes || 0); }, 0),
           id: "kg|sp|" + sello + "|" + (k + 1),
           titulo: titulo,
           peticiones: ts.map(function (x) {
@@ -254,6 +256,11 @@
           mapa: mapa
         });
       }
+      // Para el avance: bytes de cada tanda y del total (lo terminado = lo que ya no está ni en
+      // marcha ni en la cola).
+      var cuentas = { total: 0, tandas: {} };
+      tandas.forEach(function (t) { cuentas.tandas[t.id] = t.bytes; cuentas.total += t.bytes; });
+      try { localStorage.setItem("kg-sp", JSON.stringify(cuentas)); } catch (e) {}
       return caches.open(META).then(function (cm) {
         return cm.put(BASE + "sp-cola", new Response(JSON.stringify({ total: tandas.length, tandas: tandas }), { headers: { "Content-Type": "application/json" } }));
       }).then(function () {
@@ -327,6 +334,8 @@
           }
           if (!ids.length) {
             clearInterval(vigilando); vigilando = null; segundoPlano = false; totalSP = 0; yaPintadoSP = false;
+            if (progreso) delete progreso.pct;
+            try { localStorage.removeItem("kg-sp"); } catch (e) {}
             return cancelacionSegundoPlano().then(function (cancelada) {
               if (cancelada) {
                 progreso = progreso || { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, silencioso: false };
@@ -346,17 +355,34 @@
             progreso = progreso || { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, silencioso: false };
             var totalT = Math.max(totalSP, cola ? cola.total : 0, ids.length), hechas = Math.max(0, totalT - enCola - ids.length);
             totalSP = totalT;
-            progreso.total = totalT;
-            progreso.hechos = hechas;
-            progreso.texto = "En segundo plano: " + (ids.length === 1 ? "tanda " + (hechas + 1) : "tandas " + (hechas + 1) + "–" + (hechas + ids.length)) +
-              " de " + totalT + " en marcha (" + mb(bajado) + " bajados en ellas) · " + hechas + " de " + totalT + " terminadas. Puedes cerrar esta página.";
+            // Avance en bytes sobre el total: tandas terminadas + lo que llevan las que están en marcha.
+            var cuentas = null;
+            try { cuentas = JSON.parse(localStorage.getItem("kg-sp") || "null"); } catch (e) {}
+            var hecho = bajado, totalB = 0;
+            if (cuentas) {
+              var enColaIds = {};
+              (cola ? cola.tandas : []).forEach(function (t) { enColaIds[t.id] = 1; });
+              Object.keys(cuentas.tandas).forEach(function (i) {
+                if (ids.indexOf(i) === -1 && !enColaIds[i]) hecho += cuentas.tandas[i];
+              });
+              totalB = cuentas.total;
+            } else if (indice) {
+              // Descargas lanzadas antes de este cambio: estimar con el peso de los paquetes pendientes.
+              var pend = (ajustes().pendiente || []);
+              totalB = indice.paquetes.filter(function (p) { return pend.indexOf(p.id) !== -1; }).reduce(function (s, p) { return s + p.bytes; }, 0);
+              hecho = totalB * hechas / totalT + bajado;
+            }
+            progreso.pct = totalB ? Math.min(99.9999, (hecho / totalB) * 100) : (hechas / totalT) * 100;
+            progreso.texto = "En segundo plano: " + progreso.pct.toFixed(4) + " %" + (totalB ? " · " + mb4(hecho) + " de " + mb4(totalB) : "") +
+              " · " + (ids.length === 1 ? "tanda " + (hechas + 1) : "tandas " + (hechas + 1) + "–" + (hechas + ids.length)) +
+              " de " + totalT + " en marcha, " + hechas + " terminadas. Puedes cerrar esta página.";
             pintarProgreso();
             if (!yaPintadoSP) { yaPintadoSP = true; pintarPanel(); }
           });
         });
       });
     }
-    vigilando = setInterval(function () { if (!document.hidden) mirar(); }, 4000);
+    vigilando = setInterval(function () { if (!document.hidden) mirar(); }, 1000);
     mirar();
   }
   function detenerSegundoPlano() {
@@ -523,7 +549,9 @@
     pintarProgreso();
     if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) {
       var n = panel.querySelector(".kg-off-espacio");
-      if (n && e.quota) n.textContent = "Espacio usado por el sitio: " + mb(e.usage || 0) + " de " + mb(e.quota) + " disponibles.";
+      var completo = indice ? indice.paquetes.reduce(function (s, p) { return s + p.bytes; }, 0) : 0;
+      if (n && e.quota) n.textContent = "Espacio usado: " + mb4(e.usage || 0) + (completo ? " · el sitio completo pesa " + mb4(completo) : "") +
+        " · tu teléfono deja usar hasta " + mb(e.quota) + ".";
     });
     panel.querySelector(".kg-off-cerrar").onclick = cerrarPanel;
     panel.querySelectorAll(".kg-off-lista input").forEach(function (c) {
@@ -571,8 +599,10 @@
   function pintarProgreso() {
     if (!progreso) return;
     var p = progreso;
-    var pct = p.total ? Math.floor((p.hechos / p.total) * 100) : (trabajando ? 0 : 100);
-    var txt = p.texto + (p.total && trabajando && !segundoPlano ? " " + p.hechos.toLocaleString() + " / " + p.total.toLocaleString() + " archivos · " + mb(p.bytes) + " de " + mb(p.totalBytes) : "");
+    var pct = p.pct != null ? p.pct
+      : p.totalBytes && trabajando ? Math.min(100, (p.bytes / p.totalBytes) * 100)
+      : p.total ? (p.hechos / p.total) * 100 : (trabajando ? 0 : 100);
+    var txt = p.texto + (p.total && trabajando && !segundoPlano ? " " + pct.toFixed(4) + " % · " + p.hechos.toLocaleString() + " / " + p.total.toLocaleString() + " archivos · " + mb4(p.bytes) + " de " + mb4(p.totalBytes) : "");
     if (panel && !panel.hidden) {
       var caja = panel.querySelector(".kg-off-progreso");
       if (caja) caja.innerHTML = '<div class="kg-off-barra"><span style="width:' + pct + '%"></span></div><p class="kg-off-nota">' + txt + "</p>";
@@ -587,7 +617,7 @@
     }
     var mostrar = segundoPlano || (trabajando && (!p.silencioso || p.total > 0)) || (!trabajando && !p.silencioso && p.total > 0);
     aviso.hidden = !mostrar || (panel && !panel.hidden);
-    aviso.textContent = "📥 " + (trabajando && p.total ? pct + " % · " : "") + p.texto;
+    aviso.textContent = "📥 " + (trabajando && p.total ? pct.toFixed(4) + " % · " : "") + p.texto;
     if (!trabajando && !segundoPlano && mostrar) setTimeout(function () { if (!trabajando && !segundoPlano) aviso.hidden = true; }, 8000);
   }
 
