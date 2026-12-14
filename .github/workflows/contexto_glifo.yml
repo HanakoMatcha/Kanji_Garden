@@ -1,0 +1,30 @@
+name: Contexto de componentes (solo lectura)
+
+# Muestra en el log lo que dicen los orígenes del glifo sobre ciertos componentes.
+on:
+  workflow_dispatch:
+    inputs:
+      caracteres:
+        description: "Componentes a buscar"
+        type: string
+  push:
+    branches: [blog-cuaderno]
+    paths: [".github/workflows/contexto_glifo.yml", "scripts/contexto_glifo.mjs"]
+
+permissions:
+  contents: read
+
+jobs:
+  contexto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Buscar
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          CARACTERES: ${{ inputs.caracteres || '𠙴𡉉𪴨𫭠𱕻𫡑𰀒𥏻𩫖𰁜𬌩𦦡𠃬𬙜𫢋𱭵' }}
+        run: node scripts/contexto_glifo.mjs "$CARACTERES"
