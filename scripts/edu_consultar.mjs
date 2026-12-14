@@ -20,6 +20,7 @@ if (fuente && fuente !== "-" && fs.existsSync(fuente)) {
 }
 lista.push(...extra.map((c) => [c, "extra"]));
 lista = lista.slice(+process.env.EDU_DESDE || 0);
+if (process.env.EDU_SOLO) lista = [...process.env.EDU_SOLO].map((c) => [c, "prueba"]);
 const PAUSA = +process.env.EDU_PAUSA || 10000;
 
 const aLineas = (h) =>
@@ -74,7 +75,13 @@ for (const [c, motivo] of lista) {
     estado = r.status;
     if (r.status === 429) { console.log(`429 otra vez en ${c} (n.º ${filas.length + 1}): me detengo aquí.`); break; }
     if (!r.ok) { filas.push({ c, motivo, estado }); continue; }
-    filas.push({ c, motivo, estado, ...analizar(aLineas(await r.text())) });
+    const lineas = aLineas(await r.text());
+    // EDU_VOLCAR="字字": vuelca el texto de esas páginas en el log, para estudiar su estructura.
+    if ((process.env.EDU_VOLCAR || "").includes(c)) {
+      const i = lineas.findIndex((l) => l === "部首");
+      console.log(`── ${c} ──\n` + lineas.slice(Math.max(0, i - 3), i + 160).join(" | "));
+    }
+    filas.push({ c, motivo, estado, ...analizar(lineas) });
   } catch (e) {
     filas.push({ c, motivo, estado: "error " + e.message });
   }
