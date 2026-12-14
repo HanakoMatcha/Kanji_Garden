@@ -627,7 +627,14 @@
     var pct = p.pct != null ? p.pct
       : p.totalBytes && trabajando ? Math.min(100, (p.bytes / p.totalBytes) * 100)
       : p.total ? (p.hechos / p.total) * 100 : (trabajando ? 0 : 100);
-    var txt = p.texto + (p.total && trabajando && !segundoPlano ? " " + pct.toFixed(4) + " % · " + p.hechos.toLocaleString() + " / " + p.total.toLocaleString() + " archivos · " + mb4(p.bytes) + " de " + mb4(p.totalBytes) : "");
+    // En la página también se cuenta sobre el total de lo elegido (lo ya guardado cuenta como hecho).
+    var ya = 0;
+    if (trabajando && !segundoPlano && p.totalBytes && indice) {
+      var pend = ajustes().pendiente || [];
+      var sitio = indice.paquetes.filter(function (q) { return pend.indexOf(q.id) !== -1; }).reduce(function (s, q) { return s + q.bytes; }, 0);
+      if (sitio > p.totalBytes) { ya = sitio - p.totalBytes; pct = Math.min(100, ((ya + p.bytes) / sitio) * 100); }
+    }
+    var txt = p.texto + (p.total && trabajando && !segundoPlano ? " " + pct.toFixed(4) + " % · " + p.hechos.toLocaleString() + " / " + p.total.toLocaleString() + " archivos por bajar · " + mb4(ya + p.bytes) + " de " + mb4(ya + p.totalBytes) : "");
     var vel = velocidad(segundoPlano ? p.hechoB : p.bytes, segundoPlano ? p.totalB : p.totalBytes);
     if (vel && (trabajando || segundoPlano)) {
       var cola = " Puedes cerrar esta página.";
