@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 22
       - name: Descargar páginas de prueba
-        run: node scripts/edu_explorar.mjs edu 日 𢎘 𧮫 龠 𠂉
+        run: node scripts/edu_explorar.mjs edu 日 𢎘 𧮫 龠
       - uses: actions/upload-artifact@v4
         with:
           name: edu-paginas
