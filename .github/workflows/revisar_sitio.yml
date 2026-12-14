@@ -36,3 +36,14 @@ jobs:
           curl -sS -o /dev/null -w "kanji/𣍦: %{http_code}\n" "$B/kanji/%F0%A3%8D%A6"
           curl -fsS "$B/offline/indice.json" | grep -o '"generado": *"[^"]*"'
           curl -fsS "$B/offline/kanji-resto.json" | grep -c 'EF%BF%BD\|\\ufffd\|�' || true
+
+      - name: Partes de cada página que dependen de la compilación
+        run: |
+          B=https://hanakomatcha.github.io/Kanji_Garden
+          curl -fsS "$B/vocab/" -o v.html || true
+          f=$(curl -fsS "$B/offline/vocab.json" | grep -o '"vocab/[^"]*\.html"' | sed -n 5p | tr -d '"')
+          echo "Página: $f"
+          curl -fsS "$B/$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$f")" -o p.html
+          echo "Referencias con versión o huella:"; grep -oE '(src|href)="[^"]*(\?v=|-[0-9a-f]{8,}\.)[^"]*"' p.html | sort -u
+          echo "Fechas en la página:"; grep -oE '20[0-9]{2}-[0-9]{2}-[0-9]{2}[T ]?[0-9:]*' p.html | sort -u | head
+          echo "Cabecera:"; sed -n 's/.*<head>\(.*\)<\/head>.*/\1/p' p.html | sed 's/></>\n</g' | grep -v '^<meta property' | head -40
