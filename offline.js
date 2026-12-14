@@ -390,6 +390,12 @@
               totalB = indice.paquetes.filter(function (p) { return pend.indexOf(p.id) !== -1; }).reduce(function (s, p) { return s + p.bytes; }, 0);
               hecho = totalB * hechas / totalT + bajado;
             }
+            // Contar sobre el total de lo elegido (lo que ya estaba guardado antes de lanzar cuenta como hecho).
+            if (cuentas && indice) {
+              var pend2 = ajustes().pendiente || [];
+              var sitio = indice.paquetes.filter(function (p) { return pend2.indexOf(p.id) !== -1; }).reduce(function (s, p) { return s + p.bytes; }, 0);
+              if (sitio > totalB) { hecho += sitio - totalB; totalB = sitio; }
+            }
             progreso.pct = totalB ? Math.min(99.9999, (hecho / totalB) * 100) : (hechas / totalT) * 100;
             progreso.hechoB = hecho; progreso.totalB = totalB;
             progreso.texto = "En segundo plano: " + progreso.pct.toFixed(4) + " %" + (totalB ? " · " + mb4(hecho) + " de " + mb4(totalB) : "") +
@@ -625,7 +631,7 @@
     var vel = velocidad(segundoPlano ? p.hechoB : p.bytes, segundoPlano ? p.totalB : p.totalBytes);
     if (vel && (trabajando || segundoPlano)) {
       var cola = " Puedes cerrar esta página.";
-      txt = txt.slice(-cola.length) === cola ? txt.slice(0, -cola.length) + " · " + vel + "." + cola : txt + " · " + vel;
+      txt = txt.slice(-cola.length) === cola ? txt.slice(0, -cola.length).replace(/\.$/, "") + " · " + vel + "." + cola : txt + " · " + vel;
     }
     if (panel && !panel.hidden) {
       var caja = panel.querySelector(".kg-off-progreso");
