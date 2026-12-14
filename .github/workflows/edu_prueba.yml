@@ -23,7 +23,4 @@ jobs:
       - name: Pendientes publicados en el editor
         run: curl -fsSL --retry 3 -o pendientes.json https://hanakomatcha.github.io/Kanji_Garden/editor/pendientes.json
       - name: Consultar 教育百科
-        env:
-          EDU_SOLO: "𡘩𢓸𠬜"
-          EDU_VOLCAR: "𡘩𢓸𠬜"
         run: node scripts/edu_consultar.mjs pendientes.json

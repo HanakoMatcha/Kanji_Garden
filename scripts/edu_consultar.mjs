@@ -46,6 +46,8 @@ function analizar(lineas) {
     diccionarios: [...new Set(texto.match(/教育部[^_：「」\s]{2,12}(?=_)/g) || [])].join("、"),
     definicion: "",
     variantes: "",
+    nivel: tras(lineas, "字級："),   // 正字 (forma estándar) o 異體字 (variante)
+    estandar: tras(lineas, "正字："), // si es variante: de qué carácter
   };
   // Primera definición: lo que sigue a «解釋：» o «正字釋義：» (la página la repite troceada después).
   const m = /(?:正字釋義|解釋)：(.+?)(?:資料來源|相關異體字)/.exec(texto);
@@ -89,6 +91,6 @@ for (const [c, motivo] of lista) {
 
 const enc = filas.filter((f) => f.estado === 200 && (f.trazos || f.definicion));
 console.log(`Consultados ${filas.length}: con datos ${enc.length}, sin página ${filas.length - enc.length}`);
-console.log(["kanji", "motivo", "radical", "trazos", "resto", "pinyin", "variantes", "diccionarios", "definicion"].join("\t"));
+console.log(["kanji", "motivo", "nivel", "variante de", "radical", "trazos", "resto", "pinyin", "variantes", "diccionarios", "definicion"].join("\t"));
 for (const f of filas)
-  console.log([f.c, f.motivo, f.radical || "", f.trazos || "", f.resto || "", f.pinyin || "", f.variantes || "", f.diccionarios || (f.estado === 200 ? "" : `(${f.estado})`), f.definicion || ""].join("\t"));
+  console.log([f.c, f.motivo, f.nivel || "", f.estandar || "", f.radical || "", f.trazos || "", f.resto || "", f.pinyin || "", f.variantes || "", f.diccionarios || (f.estado === 200 ? "" : `(${f.estado})`), f.definicion || ""].join("\t"));
