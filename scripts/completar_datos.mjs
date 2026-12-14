@@ -3,10 +3,14 @@
 //                                si están, etimologia, fuentes y «variante de» (la columna «fuente»
 //                                es solo una nota para revisar y no se escribe)
 //   --lecturas                   «Onyomi» y «Kunyomi» desde Unihan, solo en fichas sin ninguna lectura (necesita UNIHAN_DIR)
+//   --crear                      con --significados: crea la ficha de las filas del TSV que no la tienen
+//                                (datos de Unihan si está UNIHAN_DIR y, si no, las columnas radical,
+//                                trazos, «trazos extra» y pinyin del TSV)
 //   --seco                       solo muestra lo que haría
 // Antes de la primera vez: ejecuta supabase/completar.sql en Supabase.
 import fs from "node:fs";
-import { leerUnihan, lecturasJaponesas } from "./unihan.mjs";
+import { leerUnihan, lecturasJaponesas, radicalKangxi } from "./unihan.mjs";
+import { filaDesdeUnihan } from "./kanji_faltantes.mjs";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://hkobulaglbllhosujlqz.supabase.co";
 const CLAVE = process.env.SUPABASE_SECRET_KEY || "";
@@ -16,6 +20,7 @@ const opcion = (n) => { const i = args.indexOf(n); return i === -1 ? null : args
 const SECO = args.includes("--seco");
 const ARCHIVO_SIG = opcion("--significados");
 const LECTURAS = args.includes("--lecturas");
+const CREAR = args.includes("--crear");
 
 const valor = (fila, n) => (fila[n] == null ? "" : String(fila[n]).trim());
 
@@ -62,6 +67,7 @@ if (!ARCHIVO_SIG && !LECTURAS) { console.error("Indica --significados archivo.ts
 const filas = await leerKanji();
 const porKanji = new Map(filas.map((f) => [valor(f, "Kanji"), f]));
 const cambios = new Map(); // id → {columna: valor}
+const nuevas = []; // fichas que no existían (--crear)
 const poner = (fila, col, v) => { if (!cambios.has(fila.id)) cambios.set(fila.id, { kanji: valor(fila, "Kanji"), datos: {} }); cambios.get(fila.id).datos[col] = v; };
 
 if (ARCHIVO_SIG) {
@@ -70,11 +76,30 @@ if (ARCHIVO_SIG) {
   const nombres = cabecera.split("\t").map((x) => x.trim().toLowerCase());
   const cuenta = {};
   let sinFicha = 0;
+  const unihanCrear = CREAR && UNIHAN_DIR ? leerUnihan(UNIHAN_DIR, ["kRSUnicode", "kTotalStrokes", "kMandarin", "kCantonese"]) : new Map();
+  const numRadical = new Map(Array.from({ length: 214 }, (_, i) => [radicalKangxi(i + 1), i + 1]));
   for (const l of lineas) {
     const celdas = l.split("\t").map((x) => (x || "").trim().replace(/\\n/g, "\n"));
-    const k = celdas[nombres.indexOf("kanji")];
+    const celda = (n) => (nombres.indexOf(n) === -1 ? "" : celdas[nombres.indexOf(n)] || "");
+    const k = celda("kanji");
     if (!k) continue;
     const f = porKanji.get(k);
+    if (!f && CREAR) {
+      // Ficha nueva: lo básico de Unihan (o del TSV) más las columnas revisadas del TSV.
+      const cp = k.codePointAt(0);
+      const base = filaDesdeUnihan(k, unihanCrear.get(k)) || {
+        Kanji: k,
+        UNICODE: `U+${cp.toString(16).toUpperCase()}`,
+        "Radical (Wikt)": celda("radical"),
+        "Nº radical (Wikt)": numRadical.has(celda("radical")) ? String(numRadical.get(celda("radical"))) : "",
+        "Trazos extra (Wikt)": celda("trazos extra"),
+        "Trazos totales (Wikt)": celda("trazos"),
+        "Mandarín pinyin (Wikt)": celda("pinyin"),
+      };
+      nombres.forEach((n, i) => { if (COLUMNAS[n] && celdas[i]) base[COLUMNAS[n]] = celdas[i]; });
+      nuevas.push(base);
+      continue;
+    }
     if (!f) { sinFicha++; continue; }
     nombres.forEach((n, i) => {
       const col = COLUMNAS[n];
@@ -85,6 +110,7 @@ if (ARCHIVO_SIG) {
       cuenta[col].nuevas++;
     });
   }
+  if (CREAR) console.log(`Fichas nuevas por crear: ${nuevas.length}`);
   for (const [col, c] of Object.entries(cuenta)) console.log(`${col}: ${c.nuevas} por escribir · ya tenían texto: ${c.ocupadas}`);
   console.log(`Sin ficha (no se tocan): ${sinFicha}`);
 }
@@ -107,6 +133,20 @@ if (LECTURAS) {
     }
     console.log(`Lecturas desde Unihan (solo fichas sin ninguna lectura; ${conAlguna} ya tienen alguna): ${on} on'yomi y ${kun} kun'yomi por escribir`);
   }
+}
+
+if (nuevas.length) {
+  if (SECO) for (const n of nuevas) console.log(`  + ${n.Kanji}  ${Object.entries(n).filter(([c]) => c !== "Kanji").map(([c, v]) => `${c}: ${String(v).replace(/\n/g, " / ")}`).join(" · ")}`);
+  // De una en una: no todas traen las mismas columnas (Unihan o TSV) y PostgREST las pide iguales.
+  else for (const n of nuevas) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/kanji`, {
+      method: "POST",
+      headers: { apikey: CLAVE, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify(n),
+    });
+    if (!res.ok) throw new Error(`Supabase HTTP ${res.status} al crear ${n.Kanji}: ${(await res.text()).slice(0, 300)}`);
+  }
+  console.log(`${SECO ? "Se crearían" : "Fichas creadas"}: ${nuevas.length}`);
 }
 
 let hechos = 0;

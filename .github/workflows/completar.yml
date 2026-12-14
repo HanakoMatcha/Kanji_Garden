@@ -18,6 +18,10 @@ on:
         description: "TSV revisado (dentro de scripts/datos/)"
         type: string
         default: "significados_nuevos.tsv"
+      crear:
+        description: "Crear la ficha de los kanji del TSV que aún no la tienen"
+        type: boolean
+        default: false
       lecturas:
         description: "Lecturas on/kun desde Unihan"
         type: boolean
@@ -40,7 +44,7 @@ jobs:
         with:
           node-version: 22
       - name: Descargar Unihan
-        if: ${{ inputs.lecturas }}
+        if: ${{ inputs.lecturas || inputs.crear }}
         run: |
           mkdir -p unihan
           curl -fsSL --retry 3 -o unihan/Unihan.zip https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip
@@ -53,10 +57,12 @@ jobs:
           SIGNIFICADOS: ${{ inputs.significados }}
           LECTURAS: ${{ inputs.lecturas }}
           ARCHIVO: ${{ inputs.archivo }}
+          CREAR: ${{ inputs.crear }}
         run: |
           args=()
           [ "$PRUEBA" = "true" ] && args+=(--seco)
           case "$ARCHIVO" in */*|*..*|"") echo "Nombre de archivo no válido"; exit 1;; esac
           [ "$SIGNIFICADOS" = "true" ] && args+=(--significados "scripts/datos/$ARCHIVO")
           [ "$LECTURAS" = "true" ] && args+=(--lecturas)
+          [ "$CREAR" = "true" ] && args+=(--crear)
           node scripts/completar_datos.mjs "${args[@]}"
