@@ -50,8 +50,18 @@ function analizar(lineas) {
     estandar: tras(lineas, "正字："), // si es variante: de qué carácter
   };
   // Primera definición: lo que sigue a «解釋：» o «正字釋義：» (la página la repite troceada después).
-  const m = /(?:正字釋義|解釋)：(.+?)(?:資料來源|相關異體字)/.exec(texto);
-  if (m) d.definicion = m[1].replace(/\s+/g, "").slice(0, 90);
+  // Cada diccionario la trae dos veces (entera y troceada en palabras): nos quedamos con la primera.
+  const defs = [...texto.matchAll(/(?:正字釋義|解釋|異體字\/附錄字內容)：(.+?)(?:資料來源|相關異體字)/g)].map((m) => {
+    const t = m[1].replace(/\s+/g, "");
+    const mitad = t.length >> 1;
+    return t.slice(0, mitad) === t.slice(mitad) ? t.slice(0, mitad) : t;
+  });
+  d.definicion = defs.join(" ‖ ");
+  // Obras citadas: 《說文解字．木部》, 《廣韻．入聲．鐸韻》, 段玉裁注…
+  const obras = new Set();
+  for (const m of texto.matchAll(/《([^》．]+)(?:．[^》]*)?》/g)) obras.add(m[1]);
+  if (/段玉裁/.test(texto)) obras.add("段玉裁注");
+  d.obras = [...obras].join("、");
   const v = /相關異體字：(.+?)資料來源/.exec(texto);
   if (v) d.variantes = v[1].replace(/[、\s]+/g, " ").trim();
   return d;
@@ -91,6 +101,6 @@ for (const [c, motivo] of lista) {
 
 const enc = filas.filter((f) => f.estado === 200 && (f.trazos || f.definicion));
 console.log(`Consultados ${filas.length}: con datos ${enc.length}, sin página ${filas.length - enc.length}`);
-console.log(["kanji", "motivo", "nivel", "variante de", "radical", "trazos", "resto", "pinyin", "variantes", "diccionarios", "definicion"].join("\t"));
+console.log(["kanji", "motivo", "nivel", "variante de", "radical", "trazos", "resto", "pinyin", "variantes", "diccionarios", "obras citadas", "definicion"].join("\t"));
 for (const f of filas)
-  console.log([f.c, f.motivo, f.nivel || "", f.estandar || "", f.radical || "", f.trazos || "", f.resto || "", f.pinyin || "", f.variantes || "", f.diccionarios || (f.estado === 200 ? "" : `(${f.estado})`), f.definicion || ""].join("\t"));
+  console.log([f.c, f.motivo, f.nivel || "", f.estandar || "", f.radical || "", f.trazos || "", f.resto || "", f.pinyin || "", f.variantes || "", f.diccionarios || (f.estado === 200 ? "" : `(${f.estado})`), f.obras || "", f.definicion || ""].join("\t"));
