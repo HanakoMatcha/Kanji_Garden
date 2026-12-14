@@ -378,7 +378,7 @@
     var a = ajustes();
     a.paquetes = {};
     guardarAjustes(a);
-    return Promise.all([caches.delete(PAQUETES), caches.delete(META)]).then(pintarPanel);
+    return Promise.all([caches.delete(PAQUETES), caches.delete(META)]).then(function () { pintarPanel(); });
   }
 
   // ------------------------------------------------------------------ interfaz
@@ -409,10 +409,11 @@
     }
     panel.hidden = false;
     pintarPanel();
-    if (!indice) leerIndice().then(pintarPanel, function () { pintarPanel("No se pudo leer la lista de paquetes (¿sin conexión?)."); });
+    if (!indice) leerIndice().then(function () { pintarPanel(); }, function () { pintarPanel("No se pudo leer la lista de paquetes (¿sin conexión?)."); });
   }
   function cerrarPanel() { if (panel) panel.hidden = true; }
 
+  var seleccion = null;
   function pintarPanel(error) {
     if (!panel || panel.hidden) return;
     var a = ajustes();
@@ -423,14 +424,20 @@
     if (avisoInstalar) h += '<p><button type="button" class="kg-off-btn prim" data-accion="instalar">Instalar como app</button></p>';
     // Acceso al editor: solo si en este dispositivo ya hay una sesión iniciada en él.
     if (haySesionEditor()) h += '<p><a class="kg-off-btn" href="' + BASE + 'editor/">✏️ Abrir el editor</a> <small>(necesita conexión)</small></p>';
-    if (error) h += '<p class="kg-off-mal">' + error + "</p>";
+    if (typeof error === "string") h += '<p class="kg-off-mal">' + error + "</p>";
     if (!indice) h += "<p>Cargando paquetes…</p>";
     else {
       h += '<ul class="kg-off-lista">';
+      // Lo marcado se recuerda mientras el panel se repinta (el avance lo repinta a menudo).
+      if (!seleccion) {
+        seleccion = {};
+        indice.paquetes.forEach(function (p) { seleccion[p.id] = !!a.paquetes[p.id] || p.id === "base"; });
+      }
+      var todos = indice.paquetes.every(function (p) { return seleccion[p.id]; });
       indice.paquetes.forEach(function (p) {
         var tiene = a.paquetes[p.id];
         var estado = tiene ? (tiene.huella === p.huella ? "✓ descargado" : "↻ hay cambios") : "";
-        h += '<li><label><input type="checkbox" value="' + p.id + '"' + (tiene || p.id === "base" ? " checked" : "") + (p.id === "base" ? " disabled" : "") + ">" +
+        h += '<li><label><input type="checkbox" value="' + p.id + '"' + (seleccion[p.id] || p.id === "base" ? " checked" : "") + (p.id === "base" ? " disabled" : "") + ">" +
           "<span><b>" + p.nombre + "</b> · " + mb(p.bytes) + (estado ? ' <span class="kg-off-estado">' + estado + "</span>" : "") +
           "<br><small>" + p.descripcion + "</small></span></label></li>";
       });
@@ -439,7 +446,7 @@
         "> Actualizar también con datos móviles <small>(si no, esperan al wifi; con datos siempre te pregunta antes cuántos MB va a bajar)</small></label>";
       h += '<div class="kg-off-acciones">' +
         '<button type="button" class="kg-off-btn prim" data-accion="bajar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Descargar seleccionados</button>" +
-        '<button type="button" class="kg-off-btn" data-accion="todo"' + (trabajando || segundoPlano ? " disabled" : "") + ">Todo</button>" +
+        '<button type="button" class="kg-off-btn" data-accion="marcar"' + (trabajando || segundoPlano ? " disabled" : "") + ">" + (todos ? "Desmarcar todo" : "Marcar todo") + "</button>" +
         (trabajando || segundoPlano ? '<button type="button" class="kg-off-btn peligro" data-accion="detener">⏹ Detener la descarga</button>' : "") +
         (Object.keys(a.paquetes).length ? '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Borrar lo descargado</button>" : "") +
         "</div>";
@@ -453,6 +460,9 @@
       if (n && e.quota) n.textContent = "Espacio usado por el sitio: " + mb(e.usage || 0) + " de " + mb(e.quota) + " disponibles.";
     });
     panel.querySelector(".kg-off-cerrar").onclick = cerrarPanel;
+    panel.querySelectorAll(".kg-off-lista input").forEach(function (c) {
+      c.onchange = function () { seleccion[c.value] = c.checked; pintarPanel(); };
+    });
     panel.querySelectorAll("[data-ajuste]").forEach(function (c) {
       c.onchange = function () { var x = ajustes(); x[c.getAttribute("data-ajuste")] = c.checked; guardarAjustes(x); };
     });
@@ -474,13 +484,17 @@
         }
         if (acc === "instalar" && avisoInstalar) { avisoInstalar.prompt(); avisoInstalar = null; return; }
         if (acc === "borrar") { if (confirm("¿Borrar todo lo descargado de este dispositivo?")) borrarTodo(); return; }
-        var ids = acc === "todo"
-          ? indice.paquetes.map(function (p) { return p.id; })
-          : Array.prototype.map.call(panel.querySelectorAll(".kg-off-lista input:checked"), function (c) { return c.value; });
+        if (acc === "marcar") {
+          var marcar = !indice.paquetes.every(function (p) { return seleccion[p.id]; });
+          indice.paquetes.forEach(function (p) { seleccion[p.id] = marcar || p.id === "base"; });
+          pintarPanel();
+          return;
+        }
+        var ids = indice.paquetes.filter(function (p) { return seleccion[p.id]; }).map(function (p) { return p.id; });
         if (ids.indexOf("base") === -1) ids.unshift("base");
         var total = indice.paquetes.filter(function (p) { return ids.indexOf(p.id) !== -1; }).reduce(function (s, p) { return s + p.bytes; }, 0);
         var aviso = "Se descargarán hasta " + mb(total) +
-          ". Deja esta página abierta hasta que termine (si se corta, sigue donde quedó). ¿Seguir?";
+          ". En Chrome sigue aunque cierres la página; en otros navegadores, déjala abierta (si se corta, sigue donde quedó). ¿Seguir?";
         // Con datos móviles la pregunta llega después, ya con lo que de verdad falta por bajar.
         if (!enDatosMoviles() && total > 30 * 1048576 && !confirm(aviso)) return;
         sincronizar(ids, false);
