@@ -48,7 +48,7 @@ jobs:
           huella=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
             -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}' \
             | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', 'offline.js', 'pwa/**', 'scripts/paquetes_offline.mjs', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -982,7 +982,7 @@ jobs:
             const crypto = require("crypto");
             // Los scripts van como archivos aparte en /static/kg/ y cada página solo los enlaza.
             // Antes se copiaban enteros dentro de cada HTML (~70 KB por página, ~1.7 GB en total).
-            const scripts = ["practicador.js", "catalogo.js", "visitas.js", "notas.js", "buscador_quartz.js"];
+            const scripts = ["practicador.js", "catalogo.js", "visitas.js", "notas.js", "buscador_quartz.js", "offline.js"];
             const dirKg = path.join("public", "static", "kg");
             fs.mkdirSync(dirKg, { recursive: true });
             const version = {};
@@ -993,7 +993,10 @@ jobs:
             }
             const etiquetaPara = (p) => {
               const rel = path.relative(path.dirname(p), dirKg).split(path.sep).join("/") || ".";
-              return "<script data-persist defer src=\"https://cdn.jsdelivr.net/npm/hanzi-writer@3.7/dist/hanzi-writer.min.js\"></script>" +
+              const raizSitio = path.relative(path.dirname(p), "public").split(path.sep).join("/") || ".";
+              return "<link rel=\"manifest\" href=\"" + raizSitio + "/manifest.webmanifest\"><meta name=\"theme-color\" content=\"#6a8f58\">" +
+                "<link rel=\"apple-touch-icon\" href=\"" + raizSitio + "/icon-192.png\">" +
+                "<script data-persist defer src=\"https://cdn.jsdelivr.net/npm/hanzi-writer@3.7/dist/hanzi-writer.min.js\"></script>" +
                 scripts.map((s) => "<script data-persist src=\"" + rel + "/" + s + "?v=" + version[s] + "\"></script>").join("");
             };
             const firma = " · Adapted and expanded by Arantxa De Haro · Contacto: <a href=\"mailto:kanjigarden.notif@gmail.com\">kanjigarden.notif@gmail.com</a>";
@@ -1095,6 +1098,13 @@ jobs:
               console.log("Nuevo tamano optimizado: " + tam + " MB");
             }
           '
+
+      # App offline: service worker y manifiesto en la raíz (el alcance del worker es todo el sitio),
+      # y los paquetes con la huella de cada archivo, para bajar solo lo que cambió.
+      - name: Preparar la app offline
+        run: |
+          cp pwa/sw.js pwa/manifest.webmanifest pwa/icon-*.png public/
+          node scripts/paquetes_offline.mjs public
 
       - name: Tamaño del sitio (límite de GitHub Pages 1 GB)
         run: |

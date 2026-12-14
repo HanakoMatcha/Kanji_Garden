@@ -69,6 +69,8 @@ const contenido = Object.fromEntries(PAQUETES.map((p) => [p.id, { archivos: [], 
     }
   }
 })(raiz);
+// La librería del practicador se carga desde jsDelivr en todas las páginas.
+contenido.base.externos.add("https://cdn.jsdelivr.net/npm/hanzi-writer@3.7/dist/hanzi-writer.min.js");
 
 fs.mkdirSync(salida, { recursive: true });
 const indice = { generado: new Date().toISOString(), paquetes: [] };

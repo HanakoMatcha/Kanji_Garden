@@ -109,7 +109,7 @@
         // Con datos móviles, siempre se pregunta antes, con lo que de verdad falta por bajar.
         if (tareas.length && enDatosMoviles() &&
             !confirm("Estás con datos móviles. ¿Seguro que quieres bajar " + mb(progreso.totalBytes) + " (" +
-              tareas.length + " archivos) por datos?" + (silencioso ? " Es una actualización de lo que ya descargaste." : ""))) {
+              tareas.length + (tareas.length === 1 ? " archivo" : " archivos") + ") por datos?" + (silencioso ? " Es una actualización de lo que ya descargaste." : ""))) {
           var cancelado = new Error("cancelado"); cancelado.cancelado = true; throw cancelado;
         }
         progreso.texto = tareas.length ? "Descargando…" : "Ya estaba al día.";
