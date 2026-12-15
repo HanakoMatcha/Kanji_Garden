@@ -38,8 +38,8 @@ jobs:
           console.log("archivos:", hechos.size);
           JS
           node bajar.mjs
+          cp offline.js antes/Kanji_Garden/static/kg/offline.js
           cp -r antes despues
-          cp offline.js despues/Kanji_Garden/static/kg/offline.js
           node scripts/adelgazar_paginas.mjs despues/Kanji_Garden
           for f in index.html vocab/index.html "kanji/日.html" "kanji/形.html"; do echo "$f: $(wc -c < "antes/Kanji_Garden/$f") → $(wc -c < "despues/Kanji_Garden/$f") bytes"; done
           ls -la despues/Kanji_Garden/kanji/ despues/Kanji_Garden/static/iconos.svg
@@ -109,7 +109,7 @@ jobs:
                 console.log(`\n[${nombre}] ${decodeURIComponent(pag)} · píxeles distintos en la pantalla: ${diff} de ${w * h} · zona [${x0},${y0}]–[${x1},${y1}]`);
                 if (x1 >= 0) {
                   const cw = Math.min(w, x1 - x0 + 40), ch = Math.min(h - Math.max(0, y0 - 20), y1 - y0 + 40, 700), cx = Math.max(0, Math.min(w - cw, x0 - 20)), cy = Math.max(0, y0 - 20);
-                  for (const [et, img] of [["A", x], ["D", y]]) { const o = new PNG({ width: cw, height: ch }); PNG.bitblt(recorte(img), o, cx, cy, cw, ch, 0, 0); console.log(`RECORTE ${nombre}|${decodeURIComponent(pag)}|${et}|` + PNG.sync.write(o).toString("base64")); }
+                  for (const [et, img] of [["A", x], ["D", y]]) { const o = new PNG({ width: cw, height: ch }); PNG.bitblt(recorte(img), o, cx, cy, cw, ch, 0, 0); const b64 = PNG.sync.write(o).toString("base64"); for (let k = 0; k < b64.length; k += 900) console.log(`RECORTE ${nombre}|${decodeURIComponent(pag)}|${et}|${b64.slice(k, k + 900)}`); }
                 }
                 for (const i of info) console.log("  " + (i.puerto === 8000 ? "antes  " : "después") + " " + JSON.stringify(i));
               }

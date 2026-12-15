@@ -119,6 +119,9 @@ const simbolos = [];
 for (const [svg, n] of cuenta) {
   if (n < muestraIconos.length * 0.9) continue;
   const m = /^<svg\b([^>]*)>([\s\S]*)<\/svg>$/.exec(svg);
+  // Si el dibujo lleva clases (p. ej. la lupa: .search-path pone el trazo), el CSS de la página
+  // no llegaría a él dentro de <use>: ese ícono se queda en la página.
+  if (/\sclass=/.test(m[2])) continue;
   const attrs = m[1];
   let vb = (/\sviewBox="([^"]*)"/.exec(attrs) || [])[1];
   if (!vb) {
