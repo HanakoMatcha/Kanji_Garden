@@ -1619,7 +1619,7 @@ showToc: false
 enableFolderListing: false
 ---
 # Jardín Digital de Kanji y Léxico
-Base de datos viva e interconectada a partir de Google Sheets.
+Base de datos viva e interconectada.
 
 <form class="barra-analizador" action="./analizador/" method="get" data-router-ignore>
   <label class="titulo-barra-analizador" for="entrada-analizador">Analizador de frases · 文の解剖</label>
