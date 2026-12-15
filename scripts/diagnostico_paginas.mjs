@@ -9,7 +9,7 @@ const carpeta = process.argv[3] || "kanji";
 const muestra = Number(process.argv[4] || 400);
 
 const dir = path.join(raiz, carpeta);
-const todos = fs.readdirSync(dir).filter((f) => f.endsWith(".html")).map((f) => path.join(dir, f));
+const todos = fs.readdirSync(dir).filter((f) => f.endsWith(".html") && !f.endsWith(".enlaces.html")).map((f) => path.join(dir, f));
 // Muestra repartida a lo largo de la lista (determinista), más las 10 páginas más pesadas.
 const paso = Math.max(1, Math.floor(todos.length / muestra));
 const elegidos = todos.filter((_, i) => i % paso === 0).slice(0, muestra);

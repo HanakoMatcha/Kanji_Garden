@@ -1,0 +1,98 @@
+name: Probar adelgazador (temporal)
+on:
+  push:
+    branches: [blog-cuaderno]
+    paths: [".github/workflows/prueba_adelgazar.yml", "scripts/adelgazar_paginas.mjs"]
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: blog-cuaderno }
+      - run: npm i --no-save --no-audit --no-fund svgo@3 playwright@1 pngjs pixelmatch@5 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+      - name: Copia pequeña del sitio publicado
+        run: |
+          cat > bajar.mjs <<'JS'
+          import fs from "node:fs"; import path from "node:path";
+          const B = "https://hanakomatcha.github.io/Kanji_Garden/", R = "antes/Kanji_Garden/";
+          const paginas = ["index.html", "vocab/index.html", "kanji/日.html", "kanji/形.html"];
+          const hechos = new Set();
+          async function bajar(rel) {
+            rel = decodeURIComponent(rel.split(/[?#]/)[0]); if (hechos.has(rel)) return null; hechos.add(rel);
+            const r = await fetch(B + rel.split("/").map(encodeURIComponent).join("/").replace(/\/index\.html$/, "/").replace(/^index\.html$/, ""));
+            if (!r.ok) { console.log("falta", rel, r.status); return null; }
+            const buf = Buffer.from(await r.arrayBuffer()); fs.mkdirSync(path.dirname(R + rel), { recursive: true }); fs.writeFileSync(R + rel, buf); return buf;
+          }
+          for (const p of paginas) {
+            const html = (await bajar(p)).toString();
+            for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+              const u = m[1]; if (/^(https?:|\/\/|#|mailto:|data:)/.test(u)) continue;
+              const rel = path.posix.normalize(path.posix.join(path.posix.dirname(p), u));
+              if (/\.(js|css|json|png|svg|webmanifest|woff2)$/.test(rel)) await bajar(rel);
+            }
+          }
+          for (const extra of ["static/contentIndex.json", "static/icon.png"]) await bajar(extra);
+          console.log("archivos:", hechos.size);
+          JS
+          node bajar.mjs
+          cp -r antes despues
+          cp offline.js despues/Kanji_Garden/static/kg/offline.js
+          node scripts/adelgazar_paginas.mjs despues/Kanji_Garden
+          for f in index.html vocab/index.html "kanji/日.html" "kanji/形.html"; do echo "$f: $(wc -c < "antes/Kanji_Garden/$f") → $(wc -c < "despues/Kanji_Garden/$f") bytes"; done
+          ls -la despues/Kanji_Garden/kanji/ despues/Kanji_Garden/static/iconos.svg
+          grep -o "KG_GRAFO_CFG[^;]*" despues/Kanji_Garden/static/kg/offline.js | head -c 200; echo
+          grep -c 'a\[role="anchor"\]:empty' despues/Kanji_Garden/estilos.css
+      - name: Comparar en un navegador real
+        run: |
+          (cd antes && python3 -m http.server 8000 >/dev/null 2>&1 &) ; (cd despues && python3 -m http.server 8001 >/dev/null 2>&1 &) ; sleep 2
+          cat > comparar.cjs <<'JS'
+          const { chromium, devices } = require("playwright"); const { PNG } = require("pngjs"); const pixelmatch = require("pixelmatch");
+          (async () => {
+            const b = await chromium.launch();
+            for (const [nombre, opts] of [["escritorio", { viewport: { width: 1280, height: 900 } }], ["teléfono", devices["Pixel 7"]]]) {
+              for (const pag of ["index.html", "kanji/%E6%97%A5.html", "kanji/%E5%BD%A2.html"]) {
+                const fotos = [], info = [];
+                for (const puerto of [8000, 8001]) {
+                  const ctx = await b.newContext({ ...opts, serviceWorkers: "block" }); const p = await ctx.newPage();
+                  const errores = []; p.on("pageerror", (e) => errores.push(e.message));
+                  p.on("requestfailed", (r) => { if (r.url().includes("localhost")) errores.push("falló " + r.url()); });
+                  await p.goto(`http://localhost:${puerto}/Kanji_Garden/${pag}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
+                  await p.addStyleTag({ content: "*{transition:none!important;animation:none!important}" });
+                  fotos.push(PNG.sync.read(await p.screenshot({ fullPage: false })));
+                  const d = await p.evaluate(() => ({
+                    grafo: document.querySelector(".graph-container") ? document.querySelector(".graph-container").children.length : -1,
+                    cfg: !!(document.querySelector(".graph-container") || {}).getAttribute && !!document.querySelector(".graph-container").getAttribute("data-cfg"),
+                    usos: document.querySelectorAll("svg use").length,
+                    anclas: [...document.querySelectorAll('a[role="anchor"]')].length,
+                    ancla_dibujo: (() => { const a = document.querySelector('a[role="anchor"]'); return a ? getComputedStyle(a, "::before").maskImage.slice(0, 30) || getComputedStyle(a, "::before").webkitMaskImage.slice(0, 30) : "-"; })(),
+                    bl: document.querySelectorAll(".backlinks li").length,
+                  }));
+                  let tema = "-";
+                  const dm = await p.$(".darkmode"); if (dm && await dm.isVisible()) {
+                    const antes = await p.evaluate(() => document.documentElement.getAttribute("saved-theme"));
+                    const caja = await dm.boundingBox(); const ic = PNG.sync.read(await p.screenshot({ clip: caja }));
+                    let tinta = 0; for (let i = 0; i < ic.data.length; i += 4) if (Math.abs(ic.data[i] - ic.data[0]) > 40) tinta++;
+                    await dm.click(); await p.waitForTimeout(300);
+                    const ic2 = PNG.sync.read(await p.screenshot({ clip: await dm.boundingBox() }));
+                    let tinta2 = 0; for (let i = 0; i < ic2.data.length; i += 4) if (Math.abs(ic2.data[i] - ic2.data[0]) > 40) tinta2++;
+                    tema = `${antes}→${await p.evaluate(() => document.documentElement.getAttribute("saved-theme"))} · tinta del ícono ${tinta}px/${tinta2}px`;
+                  }
+                  const mas = await p.$("button[data-kg-enlaces]");
+                  if (mas) { await mas.click(); await p.waitForTimeout(1500); d.bl_despues = await p.evaluate(() => document.querySelectorAll(".backlinks li").length); }
+                  info.push({ puerto, ...d, tema, errores: errores.slice(0, 3) });
+                  await ctx.close();
+                }
+                const [x, y] = fotos; const w = Math.min(x.width, y.width), h = Math.min(x.height, y.height);
+                const recorte = (img) => { const o = new PNG({ width: w, height: h }); PNG.bitblt(img, o, 0, 0, w, h, 0, 0); return o; };
+                const diff = pixelmatch(recorte(x).data, recorte(y).data, null, w, h, { threshold: 0.1 });
+                console.log(`\n[${nombre}] ${decodeURIComponent(pag)} · píxeles distintos en la pantalla: ${diff} de ${w * h}`);
+                for (const i of info) console.log("  " + (i.puerto === 8000 ? "antes  " : "después") + " " + JSON.stringify(i));
+              }
+            }
+            await b.close();
+          })();
+          JS
+          node comparar.cjs

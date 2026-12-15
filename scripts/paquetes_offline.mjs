@@ -33,7 +33,8 @@ function paqueteDe(ruta) {
   if (ruta.startsWith("static/jigmo/") && ruta.endsWith(".woff2")) return "fuentes-raras";
   if (ruta.startsWith("static/kuromoji/") || ruta.startsWith("analizador/") || ruta === "static/analizador.json") return "analizador";
   if (ruta.startsWith("tags/")) return "etiquetas";
-  const slug = ruta.replace(/\.html$/, "").normalize("NFC");
+  // «<página>.enlaces.html» (backlinks aparte) va en el mismo paquete que su página.
+  const slug = ruta.replace(/(\.enlaces)?\.html$/, "").normalize("NFC");
   const tags = etiquetas.get(slug);
   // Solo las fichas van a su paquete; los índices y catálogos de cada carpeta, al básico.
   if (ruta.startsWith("kanji/") && tags && tags.includes("kanji")) return tags.includes("joyo") || tags.includes("jinmeiyo") ? "kanji-joyo" : "kanji-resto";

@@ -5,6 +5,39 @@
 // Paquetes: public/offline/indice.json y public/offline/<id>.json (los escribe
 // scripts/paquetes_offline.mjs en cada compilación, con la huella de cada archivo).
 // Al sincronizar solo se baja lo que cambió y se borra lo que ya no existe.
+// Partes que el adelgazador (scripts/adelgazar_paginas.mjs) sacó de cada página para no
+// repetirlas ~28 000 veces. Van fuera del bloque de abajo: se necesitan aunque no haya service worker.
+(function () {
+  if (window.__kgAdelgazado) return;
+  window.__kgAdelgazado = true;
+
+  // Configuración del grafo, igual en todas las páginas. La pone aquí el adelgazador.
+  var CFG_GRAFO = /*KG_GRAFO_CFG*/null;
+  function ponerGrafo() {
+    if (!CFG_GRAFO) return;
+    [["graph-container", 0], ["global-graph-container", 1]].forEach(function (par) {
+      var els = document.getElementsByClassName(par[0]);
+      for (var i = 0; i < els.length; i++) if (!els[i].getAttribute("data-cfg")) els[i].setAttribute("data-cfg", CFG_GRAFO[par[1]]);
+    });
+  }
+  // Este script va en el <head>: su «nav» corre antes que el del grafo de Quartz.
+  document.addEventListener("nav", ponerGrafo);
+  document.addEventListener("DOMContentLoaded", ponerGrafo);
+
+  // Backlinks largos: el resto se baja al pedirlo.
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button[data-kg-enlaces]");
+    if (!b) return;
+    var li = b.parentNode;
+    b.disabled = true;
+    b.textContent = "Cargando…";
+    fetch(new URL(encodeURIComponent(b.getAttribute("data-kg-enlaces")), location.href))
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) { li.insertAdjacentHTML("afterend", html); li.remove(); })
+      .catch(function () { b.disabled = false; b.textContent = "No se pudieron cargar. Reintentar"; });
+  });
+})();
+
 (function () {
   if (window.__kgOffline || !("serviceWorker" in navigator) || !("caches" in window)) return;
   window.__kgOffline = true;
