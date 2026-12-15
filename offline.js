@@ -181,6 +181,7 @@
         delete a.pendiente;
         guardarAjustes(a);
         seleccion = null; // que el panel vuelva a marcar todo lo ya descargado
+        setTimeout(limpiar, 1500);
         progreso.texto = progreso.fallos
           ? "Listo, con " + progreso.fallos + " archivos que no se pudieron bajar (se reintentan en la próxima revisión)."
           : (progreso.total ? "✓ Listo sin conexión." : "✓ Ya estaba al día.");
@@ -426,6 +427,49 @@
 
   // Si una descarga a mano se cortó (página cerrada o recargada), sigue sola al volver. Si la
   // está bajando el navegador en segundo plano, solo se muestra su avance.
+  // Limpieza: (1) las páginas guardadas al visitar que ya están en un paquete (quedaban repetidas)
+  // y (2) los trazos e imágenes de jsDelivr que ya no usa ningún paquete. Lo demás no se toca.
+  var limpiando = false;
+  function limpiar() {
+    if (limpiando || trabajando || segundoPlano) return Promise.resolve(false);
+    limpiando = true;
+    return (indice ? Promise.resolve(indice) : leerIndice()).then(function (ind) {
+      return caches.open(PAQUETES).then(function (paq) {
+        return caches.open("kg-visitas").then(function (vis) {
+          return vis.keys().then(function (claves) {
+            var n = 0;
+            return claves.reduce(function (pr, req) {
+              return pr.then(function () {
+                return paq.match(req.url).then(function (r) { if (r) { n++; return vis.delete(req); } });
+              });
+            }, Promise.resolve()).then(function () { return n; });
+          });
+        });
+      }).then(function (repetidas) {
+        // Todos los paquetes (no solo los bajados): se borra solo lo que ninguno usa.
+        return Promise.all(ind.paquetes.map(function (p) {
+          return fetch(BASE + "offline/" + p.id + ".json?kg-sync=" + p.huella, { cache: "no-store" })
+            .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+        })).then(function (listas) {
+          var usados = {};
+          listas.forEach(function (l) { (l.externos || []).forEach(function (u) { usados[u] = 1; }); });
+          return caches.open(EXTERNOS).then(function (ext) {
+            return ext.keys().then(function (claves) {
+              var sobran = claves.filter(function (q) {
+                return /^https:\/\/cdn\.jsdelivr\.net\/(npm\/hanzi-writer-data@|gh\/HanakoMatcha\/kanjium-assets)/.test(q.url) && !usados[q.url];
+              });
+              return Promise.all(sobran.map(function (q) { return ext.delete(q); })).then(function () { return sobran.length; });
+            });
+          });
+        }).then(function (externos) {
+          console.info("Kanji Garden: limpieza, " + repetidas + " páginas repetidas y " + externos + " externos sin uso borrados.");
+          if (panel && !panel.hidden && !trabajando) pintarPanel();
+          return true;
+        });
+      });
+    }).catch(function (e) { console.warn("Kanji Garden: no se pudo limpiar", e); return false; })
+      .then(function (r) { limpiando = false; return r; });
+  }
   function reanudarPendiente() {
     var a = ajustes();
     if (trabajando || !a.pendiente || !a.pendiente.length || !navigator.onLine) return;
@@ -724,5 +768,11 @@
   window.addEventListener("pagehide", guardarAvance);
   document.addEventListener("visibilitychange", function () { if (document.hidden) guardarAvance(); });
   setTimeout(reanudarPendiente, 2000);
+  // Una vez por versión de la limpieza: quitar lo repetido o ya sin uso que dejaron descargas anteriores.
+  setTimeout(function () {
+    try { if (localStorage.getItem("kg-limpieza") === "1") return; } catch (e) { return; }
+    if (trabajando || segundoPlano || !Object.keys(ajustes().paquetes).length) return;
+    limpiar().then(function (hecho) { if (hecho) try { localStorage.setItem("kg-limpieza", "1"); } catch (e) {} });
+  }, 8000);
   setTimeout(revisarSolo, 5000);
 })();
