@@ -38,12 +38,18 @@ jobs:
           console.log("archivos:", hechos.size);
           JS
           node bajar.mjs
+          # El sitio publicado ya trae 形 adelgazado: se le devuelven sus 7 000 backlinks.
+          curl -fsSL "https://hanakomatcha.github.io/Kanji_Garden/kanji/%E5%BD%A2.enlaces.html" -o resto.html
+          node -e '
+            const fs = require("fs"); const f = "antes/Kanji_Garden/kanji/形.html";
+            const h = fs.readFileSync(f, "utf8").replace(/<li class="kg-mas-enlaces">[\s\S]*?<\/li>/, fs.readFileSync("resto.html", "utf8"));
+            fs.writeFileSync(f, h); console.log("形 con backlinks completos:", (h.match(/<li>/g) || []).length, "li");'
           cp offline.js antes/Kanji_Garden/static/kg/offline.js
           cp -r antes despues
           cp pwa/sw.js despues/Kanji_Garden/sw.js
           node scripts/adelgazar_paginas.mjs despues/Kanji_Garden
           for f in index.html vocab/index.html "kanji/日.html" "kanji/形.html"; do echo "$f: $(wc -c < "antes/Kanji_Garden/$f") → $(wc -c < "despues/Kanji_Garden/$f") bytes"; done
-          ls -la despues/Kanji_Garden/kanji/ despues/Kanji_Garden/static/iconos.svg
+          ls -la despues/Kanji_Garden/kanji/
           grep -o "KG_GRAFO_CFG[^;]*" despues/Kanji_Garden/static/kg/offline.js | head -c 200; echo
           grep -c 'a\[role="anchor"\]:empty' despues/Kanji_Garden/estilos.css
       - name: «Ver más» con service worker (copia nueva y sitio publicado)
