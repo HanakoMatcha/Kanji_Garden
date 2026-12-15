@@ -159,29 +159,10 @@ jobs:
           })();
           JS
           node correo.js
-      - name: Estructura de la cabecera en un teléfono
+      - name: HTML de fichas publicadas (para adelgazar)
         run: |
-          cat > cab.js <<'JS'
-          const { chromium, devices } = require("playwright");
-          (async () => {
-            const b = await chromium.launch(); const ctx = await b.newContext({ ...devices["Pixel 7"] }); const p = await ctx.newPage();
-            await p.goto("https://hanakomatcha.github.io/Kanji_Garden/kanji/%E6%97%A5", { waitUntil: "networkidle" });
-            const r = await p.evaluate(() => {
-              const out = [];
-              const ver = (e, d) => { const q = e.getBoundingClientRect(), s = getComputedStyle(e);
-                if (q.top > 420 || d > 7) return;
-                out.push("  ".repeat(d) + e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\s+/).join(".") : "") +
-                  " [" + [q.left, q.top, q.width, q.height].map(Math.round).join(",") + "] " + s.display + (s.display.includes("flex") ? " dir=" + s.flexDirection + " gap=" + s.gap + " jc=" + s.justifyContent : "") + (s.position !== "static" ? " pos=" + s.position : "") +
-                  (e.children.length ? "" : " «" + (e.textContent || "").trim().slice(0, 20) + "»"));
-                if (!["svg", "p", "ul"].includes(e.tagName.toLowerCase())) [...e.children].forEach(c => ver(c, d + 1)); };
-              const raiz = document.querySelector(".left.sidebar") || document.body; ver(raiz, 0);
-              const hdr = document.querySelector(".page-header, header"); if (hdr) { out.push("--- header"); ver(hdr, 0); }
-              return out.join("\n");
-            });
-            console.log(r);
-            await p.screenshot({ path: "cab.png", clip: { x: 0, y: 0, width: 412, height: 330 } });
-            await b.close();
-          })();
-          JS
-          node cab.js
-          python3 -c "import base64;print('PNG64:'+base64.b64encode(open('cab.png','rb').read()).decode())"
+          B=https://hanakomatcha.github.io/Kanji_Garden
+          for f in kanji/%E6%97%A5 kanji/%E5%BD%A2 vocab/ ; do
+            curl -fsSL "$B/$f" -o p.html; echo "=== $f $(wc -c < p.html)"
+            gzip -9c p.html | base64 -w 900 | sed 's/^/B64:/'; echo "FIN"
+          done
