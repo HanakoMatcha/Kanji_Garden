@@ -135,3 +135,27 @@ jobs:
           node ancho.cjs
           echo "======== Con el arreglo de notas.js (vista previa)"
           ARREGLO='@media (max-width:800px){.left.sidebar{flex-wrap:wrap;max-width:100%;min-width:0}#kg-cuenta{flex:1 1 100%;max-width:100%;margin-top:.2rem}}' node ancho.cjs
+      - name: Revisión del correo al crear cuenta (sin crear cuentas)
+        run: |
+          cat > correo.js <<'JS'
+          const { chromium } = require("playwright");
+          (async () => {
+            const b = await chromium.launch(); const p = await b.newPage();
+            let intentos = 0;
+            await p.route("**/auth/v1/signup**", r => { intentos++; r.abort(); });
+            await p.goto("https://hanakomatcha.github.io/Kanji_Garden/", { waitUntil: "networkidle" });
+            await p.click("#kg-cuenta button:has-text('Entrar')");
+            for (const correo of ["prueba@hotmail.con", "prueba@gmial.com"]) {
+              await p.fill("#kg-modal input[type=email]", correo);
+              await p.fill("#kg-modal input[type=password]", "clave-de-prueba");
+              await p.click("#kg-modal button:has-text('Crear cuenta')");
+              await p.waitForFunction(() => { const t = document.querySelector("#kg-modal .kg-aviso").textContent; return t && t !== "…"; }, null, { timeout: 10000 });
+              console.log(correo, "→", await p.textContent("#kg-modal .kg-aviso"));
+            }
+            await p.click("#kg-modal .kg-aviso button");
+            console.log("Tras tocar la sugerencia:", await p.inputValue("#kg-modal input[type=email]"), "·", await p.textContent("#kg-modal .kg-aviso"));
+            console.log("Llamadas de registro a Supabase:", intentos);
+            await b.close();
+          })();
+          JS
+          node correo.js
