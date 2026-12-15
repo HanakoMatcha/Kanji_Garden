@@ -185,9 +185,19 @@
       if (a.dataset.acc === "reiniciar") { seleccion.clear(); if (rad) actualizarRad(); }
     });
 
-    function reconocer() {
-      var id = ++peticion, w = lienzo.clientWidth;
-      fetch("https://inputtools.google.com/request?ime=handwriting&app=jsapi&cs=1&oe=UTF-8", {
+    // Sin conexión (o si Google no responde) se usa un reconocedor local, KanjiCanvas, guardado con la app.
+    var localCargado = null;
+    function reconocerLocal(w) {
+      if (!localCargado) localCargado = new Promise(function (ok, mal) {
+        var s = document.createElement("script");
+        s.src = base() + "/static/kanjicanvas/kg_local.js"; s.onload = ok; s.onerror = function () { localCargado = null; mal(new Error("sin reconocedor local")); };
+        document.head.appendChild(s);
+      });
+      return localCargado.then(function () { return window.KGReconocerLocal(trazos, w); });
+    }
+    function pedirGoogle(w) {
+      if (navigator.onLine === false) return Promise.reject(new Error("sin conexión"));
+      return fetch("https://inputtools.google.com/request?ime=handwriting&app=jsapi&cs=1&oe=UTF-8", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ options: "enable_pre_space", requests: [{
@@ -198,17 +208,24 @@
         .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
         .then(function (d) {
           if (d[0] !== "SUCCESS") throw new Error("respuesta inesperada");
-          var lista = (d[1] && d[1][0] && d[1][0][1]) || [];
+          return (d[1] && d[1][0] && d[1][0][1]) || [];
+        });
+    }
+    function reconocer() {
+      var id = ++peticion, w = lienzo.clientWidth, local = false;
+      pedirGoogle(w)
+        .catch(function () { local = true; return reconocerLocal(w); })
+        .then(function (lista) {
           lista = lista.filter(function (c) { return Array.from(c).length === 1; });
           return cargarJardin().then(function (j) {
             if (id !== peticion) return;
             if (!lista.length) { estado("Sigue dibujando…"); return; }
             cands.innerHTML = lista.map(function (c) {
               return '<button type="button" class="kg-cand' + (j[c] ? " kg-jardin" : "") + '" data-c="' + esc(c) + '" title="' + (j[c] ? "Tiene ficha en el jardín" : "") + '">' + esc(c) + "</button>";
-            }).join("");
+            }).join("") + (local ? '<div class="kg-estado">Sin conexión: reconocedor local (unos 2 200 kanji comunes). Para los demás, usa los radicales.</div>' : "");
           });
         })
-        .catch(function (e) { if (id === peticion) estado("No se pudo contactar con el reconocedor de Google (" + e.message + ").", true); });
+        .catch(function (e) { if (id === peticion) estado("No se pudo reconocer el dibujo (" + e.message + "). Usa los radicales, que funcionan sin conexión.", true); });
     }
     cands.addEventListener("click", function (ev) {
       var b = ev.target.closest(".kg-cand"); if (!b) return;

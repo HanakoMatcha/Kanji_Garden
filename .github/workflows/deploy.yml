@@ -48,7 +48,7 @@ jobs:
           huella=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
             -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}' \
             | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', 'offline.js', 'pwa/**', 'scripts/paquetes_offline.mjs', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', 'offline.js', 'pwa/**', 'scripts/paquetes_offline.mjs', 'vendor/**', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -888,6 +888,8 @@ jobs:
           # Analizador morfológico y su diccionario (IPADIC), servidos desde el propio sitio.
           cp node_modules/kuromoji/build/kuromoji.js public/static/kuromoji/
           cp -r node_modules/kuromoji/dict public/static/kuromoji/dict
+          # Reconocedor de escritura sin conexión (KanjiCanvas, MIT; ver vendor/kanjicanvas/LICENSE.TXT).
+          mkdir -p public/static/kanjicanvas && cp vendor/kanjicanvas/* public/static/kanjicanvas/
           du -sh public/static/kuromoji public/static/analizador.json 2>/dev/null || true
 
       - name: Mes actual (clave de la caché del EDRDG)

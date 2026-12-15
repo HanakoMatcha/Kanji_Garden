@@ -200,7 +200,7 @@
     <div class="estado" id="estado-rad" role="status"></div>
   </section>
 
-  <p class="aviso">El reconocimiento de escritura lo hace <a href="https://www.google.com/inputtools/" target="_blank" rel="noopener">Google Input Tools</a>: los trazos que dibujas se envían a Google para reconocerlos. La búsqueda por radicales usa <a href="https://www.edrdg.org/krad/kradinf.html" target="_blank" rel="noopener">RADKFILE</a> y <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC2</a> del Electronic Dictionary Research and Development Group (licencia CC BY-SA 4.0), los mismos datos que jisho.org.</p>
+  <p class="aviso">El reconocimiento de escritura lo hace <a href="https://www.google.com/inputtools/" target="_blank" rel="noopener">Google Input Tools</a>: los trazos que dibujas se envían a Google para reconocerlos. Sin conexión se usa <a href="https://github.com/asdfjkl/kanjicanvas" target="_blank" rel="noopener">KanjiCanvas</a> (licencia MIT, © Dominik Klein y Seth Clydesdale), que reconoce en tu dispositivo unos 2 200 kanji comunes. La búsqueda por radicales usa <a href="https://www.edrdg.org/krad/kradinf.html" target="_blank" rel="noopener">RADKFILE</a> y <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC2</a> del Electronic Dictionary Research and Development Group (licencia CC BY-SA 4.0), los mismos datos que jisho.org.</p>
 </main>
 
 <script>
@@ -355,11 +355,19 @@
   function estadoDibujo(msg, error) { var e = $("estado-dibujo"); e.textContent = msg; e.classList.toggle("error", !!error); }
 
   var URL_GOOGLE = "https://inputtools.google.com/request?ime=handwriting&app=jsapi&cs=1&oe=UTF-8";
-  function reconocer() {
-    if (!trazos.length) { limpiarLienzo(); return; }
-    var id = ++pidiendo, w = lienzo.clientWidth;
-    estadoDibujo("Reconociendo…");
-    fetch(URL_GOOGLE, {
+  // Sin conexión (o si Google no responde) se usa un reconocedor local, KanjiCanvas, guardado con la app.
+  var localCargado = null;
+  function reconocerLocal(w) {
+    if (!localCargado) localCargado = new Promise(function (ok, mal) {
+      var s = document.createElement("script");
+      s.src = BASE + "/static/kanjicanvas/kg_local.js"; s.onload = ok; s.onerror = function () { localCargado = null; mal(new Error("sin reconocedor local")); };
+      document.head.appendChild(s);
+    });
+    return localCargado.then(function () { return window.KGReconocerLocal(trazos, w); });
+  }
+  function pedirGoogle(w) {
+    if (navigator.onLine === false) return Promise.reject(new Error("sin conexión"));
+    return fetch(URL_GOOGLE, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -372,23 +380,33 @@
     })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) {
-        if (id !== pidiendo) return;
         if (!d || d[0] !== "SUCCESS") throw new Error("respuesta inesperada");
         var cands = ((d[1] && d[1][0] && d[1][0][1]) || []);
         // Primero los caracteres sueltos (lo que se busca al dibujar un kanji), luego el resto.
-        cands = cands.filter(function (c) { return Array.from(c).length === 1; })
+        return cands.filter(function (c) { return Array.from(c).length === 1; })
           .concat(cands.filter(function (c) { return Array.from(c).length > 1; }));
+      });
+  }
+  function reconocer() {
+    if (!trazos.length) { limpiarLienzo(); return; }
+    var id = ++pidiendo, w = lienzo.clientWidth, local = false;
+    estadoDibujo("Reconociendo…");
+    pedirGoogle(w)
+      .catch(function () { local = true; return reconocerLocal(w); })
+      .then(function (cands) {
+        if (id !== pidiendo) return;
         jardinListo.then(function () {
           if (id !== pidiendo) return;
           $("candidatos").innerHTML = cands.map(function (c) {
             return '<button type="button" class="cand' + (jardin[c] ? " jardin" : "") + '" data-c="' + esc(c) + '">' + esc(c) + "</button>";
           }).join("");
-          estadoDibujo(cands.length ? "Pulsa el kanji correcto para añadirlo a la búsqueda." : "No se reconoce nada todavía: sigue dibujando.");
+          estadoDibujo((cands.length ? "Pulsa el kanji correcto para añadirlo a la búsqueda." : "No se reconoce nada todavía: sigue dibujando.") +
+            (local ? " (Sin conexión: reconocedor local, solo unos 2 200 kanji comunes; para los demás usa la pestaña de radicales.)" : ""));
         });
       })
       .catch(function (err) {
         if (id !== pidiendo) return;
-        estadoDibujo("No se pudo contactar con el reconocedor de Google (" + err.message + "). Comprueba la conexión o usa la pestaña de radicales.", true);
+        estadoDibujo("No se pudo reconocer el dibujo (" + err.message + "). Usa la pestaña de radicales, que funciona sin conexión.", true);
       });
   }
   $("candidatos").addEventListener("click", function (ev) {
