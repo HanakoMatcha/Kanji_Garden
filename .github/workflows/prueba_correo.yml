@@ -13,7 +13,8 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: blog-cuaderno }
       - name: CORS de dns.google
-        run: curl -sS -D - -o /dev/null -H "Origin: https://hanakomatcha.github.io" "https://dns.google/resolve?name=hotmail.con&type=MX" | grep -i "^HTTP\|access-control"
+        run: |
+          curl -sS -D - -o /dev/null -H "Origin: https://hanakomatcha.github.io" "https://dns.google/resolve?name=hotmail.con&type=MX" | grep -i "^HTTP\|access-control"
       - name: revisarCorreo con dominios reales
         run: |
           node -e '

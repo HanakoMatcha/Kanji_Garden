@@ -112,6 +112,65 @@
 
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrarModal(); });
 
+  // ------------------------------------------------------------- revisar el correo al registrarse
+  // 1) Errores de dedo en dominios comunes (hotmail.con → hotmail.com).
+  // 2) Pregunta al DNS público si el dominio existe y recibe correo (solo se envía el dominio).
+  var DOMINIOS = ["gmail.com", "hotmail.com", "hotmail.es", "hotmail.com.mx", "outlook.com", "outlook.es",
+    "live.com", "live.com.mx", "msn.com", "yahoo.com", "yahoo.com.mx", "yahoo.es", "icloud.com", "me.com",
+    "proton.me", "protonmail.com", "aol.com", "gmx.com", "zoho.com"];
+  var TLD_MAL = { con: "com", cmo: "com", ocm: "com", cpm: "com", vom: "com", xom: "com", comm: "com", co: "com", cm: "com", om: "com" };
+
+  function distancia(a, b) {
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) { d[i] = [i]; }
+    for (j = 0; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  }
+
+  function sugerirDominio(dom) {
+    if (DOMINIOS.indexOf(dom) >= 0) return null;
+    var mejor = null, dMin = 3;
+    DOMINIOS.forEach(function (k) { var x = distancia(dom, k); if (x < dMin) { dMin = x; mejor = k; } });
+    if (mejor && dMin <= (dom.length > 9 ? 2 : 1)) return mejor;
+    var partes = dom.split("."), ult = partes[partes.length - 1];
+    if (TLD_MAL[ult] && partes.length > 1 && !(ult === "co" && partes.length > 2)) {
+      partes[partes.length - 1] = TLD_MAL[ult];
+      var arreglado = partes.join(".");
+      if (ult !== "co" || DOMINIOS.indexOf(arreglado) >= 0) return arreglado;
+    }
+    return null;
+  }
+
+  function preguntarDNS(nombre, tipo) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var t = setTimeout(function () { if (ctl) ctl.abort(); }, 4000);
+    return fetch("https://dns.google/resolve?name=" + encodeURIComponent(nombre) + "&type=" + tipo, ctl ? { signal: ctl.signal } : {})
+      .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error("dns"); return r.json(); });
+  }
+
+  // Devuelve null si parece bien (o no se pudo comprobar), o un texto con el problema.
+  function revisarCorreo(correo) {
+    var m = /^[^\s@]+@([^\s@]+\.[^\s@.]{2,})$/.exec(correo);
+    if (!m) return Promise.resolve({ texto: "Ese correo no tiene un formato válido (algo como nombre@dominio.com)." });
+    var dom = m[1].toLowerCase(), sug = sugerirDominio(dom);
+    if (sug) return Promise.resolve({ texto: "«" + dom + "» parece un error de dedo. ¿Quisiste decir ", sugerencia: correo.slice(0, correo.lastIndexOf("@") + 1) + sug });
+    if (DOMINIOS.indexOf(dom) >= 0 || navigator.onLine === false) return Promise.resolve(null);
+    var noExiste = { texto: "El dominio «" + dom + "» no existe o no recibe correo. Revisa cómo escribiste tu email." };
+    return preguntarDNS(dom, "MX").then(function (r) {
+      if (r.Status === 3) return noExiste;                       // NXDOMAIN: el dominio no existe
+      var mx = (r.Answer || []).filter(function (a) { return a.type === 15; });
+      if (mx.length) return mx.every(function (a) { return /^0\s+\.?$/.test(a.data); }) ? noExiste : null; // "MX 0 ." = no acepta correo
+      if (r.Status !== 0) return null;                           // respuesta rara: no bloquear
+      return preguntarDNS(dom, "A").then(function (a) {          // sin MX, el correo puede ir a la dirección A
+        return (a.Answer || []).some(function (x) { return x.type === 1; }) ? null : noExiste;
+      });
+    }).catch(function () { return null; });                     // sin red o DNS caído: no bloquear
+  }
+
   function abrirLogin() {
     var email = el("input", { type: "email", placeholder: "email", autocomplete: "email", required: "" });
     var clave = el("input", { type: "password", placeholder: "contraseña (mín. 6)", autocomplete: "current-password", required: "", minlength: "6" });
@@ -124,9 +183,20 @@
         aviso.textContent = "…";
         var datos = { email: email.value.trim(), password: clave.value };
         var p = registro
-          ? sb.auth.signUp({ email: datos.email, password: datos.password, options: { emailRedirectTo: location.origin + BASE + "/" } })
+          ? revisarCorreo(datos.email).then(function (mal) {
+              if (!mal) return sb.auth.signUp({ email: datos.email, password: datos.password, options: { emailRedirectTo: location.origin + BASE + "/" } });
+              aviso.textContent = mal.texto;
+              if (mal.sugerencia) {
+                aviso.appendChild(el("button", { type: "button", class: "kg-enlace", texto: mal.sugerencia, onclick: function () {
+                  email.value = mal.sugerencia; aviso.textContent = "Listo, corregido. Pulsa «Crear cuenta» otra vez."; email.focus();
+                } }));
+                aviso.appendChild(document.createTextNode("?"));
+              }
+              return null;
+            })
           : sb.auth.signInWithPassword(datos);
         p.then(function (r) {
+          if (!r) return;
           if (r.error) { aviso.textContent = r.error.message; return; }
           if (registro && !r.data.session) { aviso.textContent = "Te he enviado un email para confirmar la cuenta. Ábrelo y luego entra aquí."; return; }
           marcarActividadAhora();
