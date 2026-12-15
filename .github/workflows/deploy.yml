@@ -315,6 +315,16 @@ jobs:
             justify-content: center;
           }
 
+          /* En teléfonos la barra era ~20 px más ancha que la pantalla y toda la página se
+             podía mover a los lados (y con ella el panel sin conexión). */
+          @media (max-width: 600px) {
+            .barra-paginacion-catalogo { padding: 8px 10px; gap: 6px; }
+            .barra-paginacion-catalogo > div[style] { min-width: 0 !important; }
+            .selector-pagina-wrapper { min-width: 0; }
+            .selector-pagina-dropdown { max-width: 100%; padding: 6px 8px !important; }
+            .btn-nav-catalogo, .btn-nav-desactivado { padding: 6px 10px !important; white-space: nowrap; }
+          }
+
           .selector-pagina-dropdown {
             background: #1b1028 !important;
             color: var(--secondary) !important;

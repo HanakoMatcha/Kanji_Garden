@@ -104,9 +104,20 @@ jobs:
           const { chromium, devices } = require("playwright");
           (async () => {
             const b = await chromium.launch(); const ctx = await b.newContext({ ...devices["Pixel 7"] }); const p = await ctx.newPage();
-            for (const u of ["", "kanji/", "kanji/%E6%97%A5"]) {
+            // Sesión de mentira (correo de ejemplo de 23 letras, como uno real): solo para ver el encabezado.
+            await ctx.addInitScript(() => {
+              const t = Math.floor(Date.now() / 1000) + 86400;
+              localStorage.setItem("sb-hkobulaglbllhosujlqz-auth-token", JSON.stringify({ access_token: "x", refresh_token: "x", token_type: "bearer",
+                expires_in: 86400, expires_at: t, user: { id: "00000000-0000-0000-0000-000000000000", email: "nombreapellido@gmail.com", aud: "authenticated" } }));
+            });
+            for (const u of ["", "kanji/", "kanji/%E6%97%A5", "#panel"]) {
+              if (u === "#panel") {
+                await p.goto("https://hanakomatcha.github.io/Kanji_Garden/", { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
+                await p.click("#kg-offline-btn").catch((e) => console.log("sin botón 📥", e.message)); await p.waitForTimeout(800);
+              } else {
               await p.goto("https://hanakomatcha.github.io/Kanji_Garden/" + u, { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
-              console.log("==", u || "inicio", await p.evaluate(() => {
+              }
+              console.log("==", u || "inicio", "| cuenta:", await p.evaluate(() => { const c = document.getElementById("kg-cuenta"); return c ? c.textContent.slice(0, 40) : "sin cuenta"; }), await p.evaluate(() => {
                 const w = document.documentElement.clientWidth, out = [];
                 for (const e of document.querySelectorAll("body *")) {
                   const r = e.getBoundingClientRect();
