@@ -57,3 +57,11 @@ jobs:
           done
           curl -sS -o og.png -w "og-image: %{http_code} %{size_download} B %{content_type}\n" "$B/static/og-image.png"
           sha256sum og.png
+
+      - name: Trozo de Jigmo de U+3261E
+        run: |
+          B=https://hanakomatcha.github.io/Kanji_Garden
+          curl -fsSL "$B/estilos.css" | grep -o 'url("[^"]*j0326[^"]*")[^}]*' | head -2
+          curl -sS -o /dev/null -w "j0326.woff2: %{http_code} %{size_download} B %{content_type}\n" "$B/static/jigmo/j0326.woff2"
+          curl -fsS "$B/offline/fuentes-raras.json" | grep -o 'static/jigmo/j0326[^"]*' | head -2
+          curl -fsS "$B/offline/base.json" | grep -o '"estilos[^"]*"' | head -3
