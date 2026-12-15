@@ -159,10 +159,34 @@ jobs:
           })();
           JS
           node correo.js
-      - name: HTML de fichas publicadas (para adelgazar)
+      - name: Sitio adelgazado y botones del teléfono
         run: |
-          B=https://hanakomatcha.github.io/Kanji_Garden
-          for f in kanji/%E6%97%A5 kanji/%E5%BD%A2 vocab/ ; do
-            curl -fsSL "$B/$f" -o p.html; echo "=== $f $(wc -c < p.html)"
-            gzip -9c p.html | base64 -w 900 | sed 's/^/B64:/'; echo "FIN"
-          done
+          cat > vivo.cjs <<'JS'
+          const { chromium, devices } = require("playwright");
+          const B = "https://hanakomatcha.github.io/Kanji_Garden/";
+          (async () => {
+            const b = await chromium.launch();
+            for (const [nombre, opts] of [["teléfono", devices["Pixel 7"]], ["escritorio", { viewport: { width: 1280, height: 900 } }]]) {
+              for (const pag of ["", "kanji/%E6%97%A5", "kanji/%E5%BD%A2"]) {
+                const ctx = await b.newContext(opts); const p = await ctx.newPage(); const err = [];
+                p.on("pageerror", (e) => err.push(e.message));
+                await p.goto(B + pag + "?v=" + Date.now(), { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
+                const d = await p.evaluate(() => {
+                  const caja = (s) => { const e = document.querySelector(s); if (!e) return "—"; const q = e.getBoundingClientRect(); return Math.round(q.width) + "×" + Math.round(q.height); };
+                  return { usos: document.querySelectorAll("svg use").length, grafo: (document.querySelector(".graph-container") || { children: [] }).children.length,
+                    lapiz: caja(".kg-atajo"), disco: caja("#kg-offline-btn"), tema: caja(".darkmode"), lectura: caja(".readermode"), buscar: caja(".search-button"), entrar: caja("#kg-cuenta .kg-btn"),
+                    bl: document.querySelectorAll(".backlinks li").length, ancho: document.documentElement.scrollWidth };
+                });
+                const dm = await p.$(".darkmode"); let tema = "-";
+                if (dm && await dm.isVisible()) { const a = await p.evaluate(() => document.documentElement.getAttribute("saved-theme")); await dm.click(); await p.waitForTimeout(300); tema = a + "→" + await p.evaluate(() => document.documentElement.getAttribute("saved-theme")); }
+                const mas = await p.$("button[data-kg-enlaces]"); if (mas && await mas.isVisible().catch(() => false)) { await mas.click(); await p.waitForTimeout(2500); d.bl_tras_ver_mas = await p.evaluate(() => document.querySelectorAll(".backlinks li").length); }
+                console.log(`[${nombre}] /${decodeURIComponent(pag)} ` + JSON.stringify({ ...d, tema, errores: err.slice(0, 3) }));
+                if (nombre === "teléfono" && pag === "kanji/%E6%97%A5") { await p.screenshot({ path: "barra.png", clip: { x: 0, y: 0, width: 412, height: 170 } }); }
+                await ctx.close();
+              }
+            }
+            await b.close();
+          })();
+          JS
+          node vivo.cjs
+          base64 -w 900 barra.png | sed 's/^/PNG:/'
