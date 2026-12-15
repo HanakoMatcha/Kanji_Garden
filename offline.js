@@ -613,6 +613,7 @@
         '<button type="button" class="kg-off-btn" data-accion="marcar"' + (trabajando || segundoPlano ? " disabled" : "") + ">" + (todos ? "Desmarcar todo" : "Marcar todo") + "</button>" +
         (segundoPlano ? '<button type="button" class="kg-off-btn prim" data-accion="aqui">⚡ Seguir en esta página (más rápido)</button>' : "") +
         (trabajando || segundoPlano ? '<button type="button" class="kg-off-btn peligro" data-accion="detener">⏹ Detener la descarga</button>' : "") +
+        '<button type="button" class="kg-off-btn" data-accion="visitas"' + (trabajando || segundoPlano ? " disabled" : "") + ">Borrar lo visitado</button>" +
         '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Borrar lo descargado</button>" +
         "</div>";
       if (a.ultimaRevision) h += '<p class="kg-off-nota">Última revisión: ' + new Date(a.ultimaRevision).toLocaleString() + "</p>";
@@ -672,6 +673,18 @@
           return;
         }
         if (acc === "instalar" && avisoInstalar) { avisoInstalar.prompt(); avisoInstalar = null; return; }
+        if (acc === "visitas") {
+          // Solo la caché de páginas visitadas: no toca lo descargado, ni la sesión, ni las notas (están en Supabase).
+          if (!confirm("¿Borrar las páginas visitadas guardadas en este dispositivo? Lo descargado y tus notas no se tocan.")) return;
+          b.disabled = true;
+          caches.open("kg-visitas").then(function (c) { return c.keys().then(function (k) { return caches.delete("kg-visitas").then(function () { return k.length; }); }); })
+            .then(function (n) {
+              progreso = { hechos: 0, total: 0, bytes: 0, totalBytes: 0, fallos: 0, silencioso: true,
+                texto: "✓ Borradas " + n.toLocaleString() + " páginas visitadas. Lo descargado y tus notas siguen igual." };
+              pintarPanel();
+            }).catch(function () { b.disabled = false; });
+          return;
+        }
         if (acc === "borrar") { if (confirm("¿Borrar todo lo descargado de este dispositivo?")) borrarTodo(); return; }
         if (acc === "marcar") {
           var marcar = !indice.paquetes.every(function (p) { return seleccion[p.id]; });
