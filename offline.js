@@ -164,7 +164,8 @@
         };
         // Descargas grandes: si el navegador puede (Chrome, Edge), las baja él mismo en segundo
         // plano, con una notificación, aunque se cierre la página. Al volver se termina aquí.
-        if (reanudar || tareas.length < 50) return enPagina();
+        // Por omisión baja aquí (mucho más rápido, pero con la página abierta y la pantalla encendida).
+        if (reanudar || tareas.length < 50 || !ajustes().enSegundoPlano) return enPagina();
         return Promise.all(lista.map(function (id) { return guardarMeta(id, metas[id]); }))
           .then(function () { return lanzarSegundoPlano(tareas, porId); })
           .then(function (lanzado) {
@@ -396,6 +397,8 @@
               var sitio = indice.paquetes.filter(function (p) { return pend2.indexOf(p.id) !== -1; }).reduce(function (s, p) { return s + p.bytes; }, 0);
               if (sitio > totalB) { hecho += sitio - totalB; totalB = sitio; }
             }
+            // Los externos se estiman (3 KB c/u): si lo bajado pasa del estimado, el total crece con ello.
+            if (totalB && hecho > totalB) totalB = hecho;
             progreso.pct = totalB ? Math.min(99.9999, (hecho / totalB) * 100) : (hechas / totalT) * 100;
             progreso.hechoB = hecho; progreso.totalB = totalB;
             progreso.texto = "En segundo plano: " + progreso.pct.toFixed(4) + " %" + (totalB ? " · " + mb4(hecho) + " de " + mb4(totalB) : "") +
@@ -558,9 +561,12 @@
       h += "</ul>";
       h += '<label class="kg-off-opcion"><input type="checkbox" data-ajuste="datosMoviles"' + (a.datosMoviles ? " checked" : "") +
         "> Actualizar también con datos móviles <small>(si no, esperan al wifi; con datos siempre te pregunta antes cuántos MB va a bajar)</small></label>";
+      h += '<label class="kg-off-opcion"><input type="checkbox" data-ajuste="enSegundoPlano"' + (a.enSegundoPlano ? " checked" : "") +
+        "> Bajar en segundo plano <small>(puedes cerrar la página, pero va mucho más lento; si no, baja aquí más rápido con la página abierta y la pantalla encendida)</small></label>";
       h += '<div class="kg-off-acciones">' +
         '<button type="button" class="kg-off-btn prim" data-accion="bajar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Descargar seleccionados</button>" +
         '<button type="button" class="kg-off-btn" data-accion="marcar"' + (trabajando || segundoPlano ? " disabled" : "") + ">" + (todos ? "Desmarcar todo" : "Marcar todo") + "</button>" +
+        (segundoPlano ? '<button type="button" class="kg-off-btn prim" data-accion="aqui">⚡ Seguir en esta página (más rápido)</button>' : "") +
         (trabajando || segundoPlano ? '<button type="button" class="kg-off-btn peligro" data-accion="detener">⏹ Detener la descarga</button>' : "") +
         '<button type="button" class="kg-off-btn peligro" data-accion="borrar"' + (trabajando || segundoPlano ? " disabled" : "") + ">Borrar lo descargado</button>" +
         "</div>";
@@ -599,6 +605,25 @@
               pintarProgreso(); pintarPanel();
             });
           }
+          return;
+        }
+        if (acc === "aqui") {
+          // Cancela las tandas del navegador (sin marcarlo como cancelado) y sigue aquí con lo que falta.
+          b.disabled = true; b.textContent = "Pasando a esta página…";
+          if (vigilando) { clearInterval(vigilando); vigilando = null; }
+          var pendAqui = ajustes().pendiente || [];
+          caches.open(META).then(function (cm) { return cm.put(BASE + "sp-pasar", new Response("1")); })
+            .then(detenerSegundoPlano)
+            .then(function () { return new Promise(function (r) { setTimeout(r, 2000); }); })
+            .then(function () { return caches.open(META); })
+            .then(function (cm) { return Promise.all([cm.delete(BASE + "sp-cancelada"), cm.delete(BASE + "sp-pasar")]); })
+            .then(function () {
+              segundoPlano = false; totalSP = 0; yaPintadoSP = false;
+              if (progreso) delete progreso.pct;
+              try { localStorage.removeItem("kg-sp"); } catch (e) {}
+              var a = ajustes(); a.pendiente = pendAqui; a.enSegundoPlano = false; guardarAjustes(a);
+              sincronizar(pendAqui, false, true);
+            });
           return;
         }
         if (acc === "instalar" && avisoInstalar) { avisoInstalar.prompt(); avisoInstalar = null; return; }

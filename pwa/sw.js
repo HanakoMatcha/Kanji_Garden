@@ -9,7 +9,7 @@
 //
 // Las páginas se guardan con una clave sin «.html» ni «index», para que «kanji/日»,
 // «kanji/日.html» y la petición de Quartz al navegar sean la misma.
-const VERSION = "kg-sw-4";
+const VERSION = "kg-sw-5";
 const PAQUETES = "kg-paquetes";
 const VISITAS = "kg-visitas";
 const EXTERNOS = "kg-externos";
@@ -198,12 +198,16 @@ self.addEventListener("backgroundfetchfail", (ev) => {
 self.addEventListener("backgroundfetchabort", (ev) => {
   if (!ev.registration.id.startsWith("kg|")) return;
   // Cancelada desde la notificación: se cancela todo lo que quedaba en la cola.
-  ev.waitUntil(caches.open("kg-meta").then((cm) => Promise.all([
-    cm.delete(self.location.origin + BASE + "sp-cola"),
-    cm.delete(self.location.origin + BASE + "sp/" + ev.registration.id),
-    // Aviso para offline.js: no seguir la descarga desde la página.
-    cm.put(self.location.origin + BASE + "sp-cancelada", new Response("1")),
-  ])));
+  ev.waitUntil(caches.open("kg-meta").then(async (cm) => {
+    // Si la página pidió seguir ella misma ("sp-pasar"), no es una cancelación.
+    const pasar = await cm.match(self.location.origin + BASE + "sp-pasar");
+    await Promise.all([
+      cm.delete(self.location.origin + BASE + "sp-cola"),
+      cm.delete(self.location.origin + BASE + "sp/" + ev.registration.id),
+      // Aviso para offline.js: no seguir la descarga desde la página.
+      pasar ? null : cm.put(self.location.origin + BASE + "sp-cancelada", new Response("1")),
+    ]);
+  }));
 });
 self.addEventListener("backgroundfetchclick", (ev) => {
   ev.waitUntil(self.clients.openWindow(BASE));
