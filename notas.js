@@ -152,29 +152,39 @@
       .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error("dns"); return r.json(); });
   }
 
-  // Devuelve null si parece bien (o no se pudo comprobar), o un texto con el problema.
+  // Devuelve null si parece bien (o no se pudo comprobar), o { texto, sugerencia?, bloquea }.
+  // Si el dominio no existe, bloquea. Si existe pero parece error de dedo, solo avisa una vez.
+  function dominioRecibe(dom) {
+    return preguntarDNS(dom, "MX").then(function (r) {
+      if (r.Status === 3) return false;                          // NXDOMAIN: el dominio no existe
+      var mx = (r.Answer || []).filter(function (a) { return a.type === 15; });
+      if (mx.length) return !mx.every(function (a) { return /^0\s+\.?$/.test(a.data); }); // "MX 0 ." = no acepta correo
+      if (r.Status !== 0) return true;                           // respuesta rara: no bloquear
+      return preguntarDNS(dom, "A").then(function (a) {          // sin MX, el correo puede ir a la dirección A
+        return (a.Answer || []).some(function (x) { return x.type === 1; });
+      });
+    }).catch(function () { return true; });                     // sin red o DNS caído: no bloquear
+  }
+
   function revisarCorreo(correo) {
     var m = /^[^\s@]+@([^\s@]+\.[^\s@.]{2,})$/.exec(correo);
-    if (!m) return Promise.resolve({ texto: "Ese correo no tiene un formato válido (algo como nombre@dominio.com)." });
+    if (!m) return Promise.resolve({ bloquea: true, texto: "Ese correo no tiene un formato válido (algo como nombre@dominio.com)." });
     var dom = m[1].toLowerCase(), sug = sugerirDominio(dom);
-    if (sug) return Promise.resolve({ texto: "«" + dom + "» parece un error de dedo. ¿Quisiste decir ", sugerencia: correo.slice(0, correo.lastIndexOf("@") + 1) + sug });
-    if (DOMINIOS.indexOf(dom) >= 0 || navigator.onLine === false) return Promise.resolve(null);
-    var noExiste = { texto: "El dominio «" + dom + "» no existe o no recibe correo. Revisa cómo escribiste tu email." };
-    return preguntarDNS(dom, "MX").then(function (r) {
-      if (r.Status === 3) return noExiste;                       // NXDOMAIN: el dominio no existe
-      var mx = (r.Answer || []).filter(function (a) { return a.type === 15; });
-      if (mx.length) return mx.every(function (a) { return /^0\s+\.?$/.test(a.data); }) ? noExiste : null; // "MX 0 ." = no acepta correo
-      if (r.Status !== 0) return null;                           // respuesta rara: no bloquear
-      return preguntarDNS(dom, "A").then(function (a) {          // sin MX, el correo puede ir a la dirección A
-        return (a.Answer || []).some(function (x) { return x.type === 1; }) ? null : noExiste;
-      });
-    }).catch(function () { return null; });                     // sin red o DNS caído: no bloquear
+    var conSug = sug ? correo.slice(0, correo.lastIndexOf("@") + 1) + sug : null;
+    if (DOMINIOS.indexOf(dom) >= 0) return Promise.resolve(null);
+    var comprobar = navigator.onLine === false ? Promise.resolve(true) : dominioRecibe(dom);
+    return comprobar.then(function (ok) {
+      if (!ok) return { bloquea: true, sugerencia: conSug, texto: "El dominio «" + dom + "» no existe o no recibe correo." + (conSug ? " ¿Quisiste decir " : " Revisa cómo escribiste tu email.") };
+      if (conSug) return { bloquea: false, sugerencia: conSug, texto: "¿Seguro que es «" + dom + "»? Si no, quizá quisiste decir " };
+      return null;
+    });
   }
 
   function abrirLogin() {
     var email = el("input", { type: "email", placeholder: "email", autocomplete: "email", required: "" });
     var clave = el("input", { type: "password", placeholder: "contraseña (mín. 6)", autocomplete: "current-password", required: "", minlength: "6" });
     var aviso = el("p", { class: "kg-aviso" });
+    var avisado = null;
 
     function enviar(registro) {
       return function (e) {
@@ -184,13 +194,15 @@
         var datos = { email: email.value.trim(), password: clave.value };
         var p = registro
           ? revisarCorreo(datos.email).then(function (mal) {
+              if (mal && !mal.bloquea && avisado === datos.email) mal = null; // ya se le avisó: lo deja pasar
               if (!mal) return sb.auth.signUp({ email: datos.email, password: datos.password, options: { emailRedirectTo: location.origin + BASE + "/" } });
+              avisado = datos.email;
               aviso.textContent = mal.texto;
               if (mal.sugerencia) {
                 aviso.appendChild(el("button", { type: "button", class: "kg-enlace", texto: mal.sugerencia, onclick: function () {
                   email.value = mal.sugerencia; aviso.textContent = "Listo, corregido. Pulsa «Crear cuenta» otra vez."; email.focus();
                 } }));
-                aviso.appendChild(document.createTextNode("?"));
+                aviso.appendChild(document.createTextNode("?" + (mal.bloquea ? "" : " Si tu correo sí es así, pulsa «Crear cuenta» otra vez.")));
               }
               return null;
             })
