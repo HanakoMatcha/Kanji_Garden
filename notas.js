@@ -175,7 +175,7 @@
     var comprobar = navigator.onLine === false ? Promise.resolve(true) : dominioRecibe(dom);
     return comprobar.then(function (ok) {
       if (!ok) return { bloquea: true, sugerencia: conSug, texto: "El dominio «" + dom + "» no existe o no recibe correo." + (conSug ? " ¿Quisiste decir " : " Revisa cómo escribiste tu email.") };
-      if (conSug) return { bloquea: false, sugerencia: conSug, texto: "¿Seguro que es «" + dom + "»? Si no, quizá quisiste decir " };
+      if (conSug) return { bloquea: false, sugerencia: conSug, texto: "¿Seguro que es «" + dom + "»? Si no, ¿quisiste decir " };
       return null;
     });
   }
