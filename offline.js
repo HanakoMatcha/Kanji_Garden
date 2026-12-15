@@ -473,33 +473,32 @@
   // Cuántos archivos guarda cada caché. Solo cuenta (no lee el contenido, sería muy lento con ~65 000).
   // En «externos» separa los opacos: Chrome les asigna un tamaño inflado al calcular el espacio usado.
   function desglose() {
-    var nombres = [[PAQUETES, "Paquetes descargados"], ["kg-visitas", "Páginas visitadas"], [EXTERNOS, "Externos (trazos, imágenes, fuentes)"], [META, "Listas internas de la app"]];
-    return caches.keys().then(function (todas) {
-      return Promise.all(nombres.map(function (n) {
-        if (todas.indexOf(n[0]) === -1) return [n[1], 0, 0];
-        return caches.open(n[0]).then(function (c) {
-          if (n[0] !== EXTERNOS) return c.keys().then(function (k) { return [n[1], k.length, 0]; });
-          // De una en una en tandas: con miles de entradas, matchAll() falla («Operation too large»).
-          return c.keys().then(function (ks) {
-            var opacos = 0, i = 0;
-            function tanda() {
-              if (i >= ks.length) return Promise.resolve();
-              var parte = ks.slice(i, i += 200);
-              return Promise.all(parte.map(function (q) {
-                return c.match(q).then(function (r) { if (r && r.type === "opaque") opacos++; });
-              })).then(tanda);
-            }
-            return tanda().then(function () { return [n[1], ks.length, opacos]; });
-          });
-        });
-      })).then(function (filas) {
-        var otras = todas.filter(function (t) { return !nombres.some(function (n) { return n[0] === t; }); });
-        var total = filas.reduce(function (s, f) { return s + f[1]; }, 0);
-        return "<b>Archivos guardados por caché</b><br>" + filas.map(function (f) {
-          return f[0] + ": " + f[1].toLocaleString() + (f[2] ? " (" + f[2].toLocaleString() + " opacos)" : "");
-        }).join("<br>") + "<br>Total: " + total.toLocaleString() + " archivos" +
-          (otras.length ? "<br>Otras cachés: " + otras.map(function (t) { return String(t).replace(/[<>&"]/g, ""); }).join(", ") : "");
-      });
+    // Con decenas de miles de archivos, Chrome no deja ni pedir la lista de claves de una caché
+    // («Operation too large»). Entonces se cuenta con las listas de la app (lo que anotó al bajar).
+    function contar(nombre) {
+      return caches.open(nombre).then(function (c) { return c.keys(); })
+        .then(function (k) { return { n: k.length }; }, function () { return null; });
+    }
+    var ids = indice ? indice.paquetes.map(function (p) { return p.id; }) : [];
+    return Promise.all([
+      caches.keys(),
+      contar(PAQUETES), contar("kg-visitas"), contar(EXTERNOS), contar(META),
+      Promise.all(ids.map(function (id) { return leerMeta(id).catch(function () { return {}; }); })),
+    ]).then(function (r) {
+      var todas = r[0], metas = r[5], enPaq = 0, enExt = 0;
+      metas.forEach(function (m) { Object.keys(m || {}).forEach(function (k) { if (k.charAt(0) === "@") enExt++; else enPaq++; }); });
+      function fila(nombre, res, estimado) {
+        if (res) return nombre + ": " + res.n.toLocaleString();
+        return nombre + ": ≈ " + estimado.toLocaleString() + " (según las listas de la app; son demasiados para contarlos directo)";
+      }
+      var conocidas = [PAQUETES, "kg-visitas", EXTERNOS, META];
+      var otras = todas.filter(function (t) { return conocidas.indexOf(t) === -1; });
+      return "<b>Archivos guardados por caché</b><br>" + [
+        fila("Paquetes descargados", r[1], enPaq),
+        fila("Páginas visitadas", r[2], 0),
+        fila("Externos (trazos, imágenes, fuentes)", r[3], enExt),
+        fila("Listas internas de la app", r[4], ids.length),
+      ].join("<br>") + (otras.length ? "<br>Otras cachés: " + otras.map(function (t) { return String(t).replace(/[<>&"]/g, ""); }).join(", ") : "");
     }).catch(function (e) { return "No se pudo contar (" + (e && e.message) + ")."; });
   }
   function reanudarPendiente() {

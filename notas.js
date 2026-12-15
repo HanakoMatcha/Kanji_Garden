@@ -559,8 +559,8 @@
   // ------------------------------------------------------------- estilos
   var css = document.createElement("style");
   css.textContent =
-    "#kg-cuenta{margin-top:.6rem;max-width:186px;font-size:.8rem;display:flex;flex-direction:column;gap:6px}" +
-    "#kg-cuenta .kg-cuenta-quien{color:var(--gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+    "#kg-cuenta{margin-top:.6rem;max-width:min(186px,100%);min-width:0;font-size:.8rem;display:flex;flex-direction:column;gap:6px}" +
+    "#kg-cuenta .kg-cuenta-quien{color:var(--gray);min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
     ".kg-cuenta-botones{display:flex;gap:6px;flex-wrap:wrap}" +
     ".kg-btn{font:inherit;font-size:.8rem;padding:5px 12px;border-radius:8px;cursor:pointer;" +
     "border:1px solid var(--secondary);background:transparent;color:var(--secondary);transition:box-shadow .2s}" +
