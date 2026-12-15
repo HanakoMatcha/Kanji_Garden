@@ -47,7 +47,22 @@ jobs:
           grep -c 'a\[role="anchor"\]:empty' despues/Kanji_Garden/estilos.css
       - name: Comparar en un navegador real
         run: |
-          (cd antes && python3 -m http.server 8000 >/dev/null 2>&1 &) ; (cd despues && python3 -m http.server 8001 >/dev/null 2>&1 &) ; sleep 2
+          cat > servidor.cjs <<'JS'
+          // Sirve la copia local; lo que falte se toma del sitio publicado.
+          const http = require("http"), fs = require("fs"), path = require("path");
+          const [dir, puerto] = process.argv.slice(2);
+          const tipos = { ".html": "text/html; charset=utf-8", ".js": "application/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
+          http.createServer(async (req, res) => {
+            const u = decodeURIComponent(req.url.split("?")[0]);
+            let f = path.join(dir, u); if (u.endsWith("/")) f += "index.html";
+            if (!fs.existsSync(f) && fs.existsSync(f + ".html")) f += ".html";
+            if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { "content-type": tipos[path.extname(f)] || "application/octet-stream" }); return res.end(fs.readFileSync(f)); }
+            const r = await fetch("https://hanakomatcha.github.io" + req.url).catch(() => null);
+            if (!r) { res.writeHead(502); return res.end(); }
+            res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "" }); res.end(Buffer.from(await r.arrayBuffer()));
+          }).listen(+puerto);
+          JS
+          (node servidor.cjs antes 8000 &) ; (node servidor.cjs despues 8001 &) ; sleep 2
           cat > comparar.cjs <<'JS'
           const { chromium, devices } = require("playwright"); const { PNG } = require("pngjs"); const pixelmatch = require("pixelmatch");
           (async () => {
@@ -88,7 +103,14 @@ jobs:
                 const [x, y] = fotos; const w = Math.min(x.width, y.width), h = Math.min(x.height, y.height);
                 const recorte = (img) => { const o = new PNG({ width: w, height: h }); PNG.bitblt(img, o, 0, 0, w, h, 0, 0); return o; };
                 const diff = pixelmatch(recorte(x).data, recorte(y).data, null, w, h, { threshold: 0.1 });
-                console.log(`\n[${nombre}] ${decodeURIComponent(pag)} · píxeles distintos en la pantalla: ${diff} de ${w * h}`);
+                const out = new PNG({ width: w, height: h }); pixelmatch(recorte(x).data, recorte(y).data, out.data, w, h, { threshold: 0.1 });
+                let x0 = w, y0 = h, x1 = -1, y1 = -1;
+                for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) { const i = (yy * w + xx) * 4; if (out.data[i] === 255 && out.data[i + 1] === 0 && out.data[i + 2] === 0) { if (xx < x0) x0 = xx; if (yy < y0) y0 = yy; if (xx > x1) x1 = xx; if (yy > y1) y1 = yy; } }
+                console.log(`\n[${nombre}] ${decodeURIComponent(pag)} · píxeles distintos en la pantalla: ${diff} de ${w * h} · zona [${x0},${y0}]–[${x1},${y1}]`);
+                if (x1 >= 0) {
+                  const cw = Math.min(w, x1 - x0 + 40), ch = Math.min(h - Math.max(0, y0 - 20), y1 - y0 + 40, 700), cx = Math.max(0, Math.min(w - cw, x0 - 20)), cy = Math.max(0, y0 - 20);
+                  for (const [et, img] of [["A", x], ["D", y]]) { const o = new PNG({ width: cw, height: ch }); PNG.bitblt(recorte(img), o, cx, cy, cw, ch, 0, 0); console.log(`RECORTE ${nombre}|${decodeURIComponent(pag)}|${et}|` + PNG.sync.write(o).toString("base64")); }
+                }
                 for (const i of info) console.log("  " + (i.puerto === 8000 ? "antes  " : "después") + " " + JSON.stringify(i));
               }
             }
