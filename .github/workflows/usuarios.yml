@@ -1,0 +1,36 @@
+name: Contar cuentas (solo lectura)
+
+# Solo imprime cifras y fechas: nunca correos, nombres ni identificadores (el registro es público).
+on:
+  workflow_dispatch:
+  push:
+    branches: [blog-cuaderno]
+    paths: [".github/workflows/usuarios.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  contar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cuentas registradas
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          S=https://hkobulaglbllhosujlqz.supabase.co
+          H=(-H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY")
+          curl -fsS "${H[@]}" "$S/auth/v1/admin/users?per_page=1000" -o u.json
+          curl -fsS "${H[@]}" "$S/rest/v1/admins?select=user_id" -o a.json || echo '[]' > a.json
+          curl -fsS "${H[@]}" "$S/rest/v1/notas?select=user_id" -o n.json || echo '[]' > n.json
+          node -e '
+            const u=require("./u.json").users||[], a=new Set(require("./a.json").map(x=>x.user_id));
+            const n={}; for(const x of require("./n.json")) n[x.user_id]=(n[x.user_id]||0)+1;
+            const d=s=>s?s.slice(0,16).replace("T"," "):"nunca";
+            u.sort((x,y)=>x.created_at<y.created_at?-1:1);
+            console.log("Cuentas: "+u.length+"  (confirmadas: "+u.filter(x=>x.email_confirmed_at).length+")");
+            console.log("#  | alta (UTC)        | última entrada    | confirmada | proveedor | notas | admin");
+            u.forEach((x,i)=>console.log([String(i+1).padEnd(2),d(x.created_at).padEnd(17),d(x.last_sign_in_at).padEnd(17),
+              (x.email_confirmed_at?"sí":"no").padEnd(10),((x.app_metadata||{}).provider||"?").padEnd(9),String(n[x.id]||0).padEnd(5),a.has(x.id)?"sí":""].join(" | ")));
+          '
