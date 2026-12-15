@@ -48,3 +48,12 @@ jobs:
           echo "Fechas en la página (con contexto):"; grep -oE '.{0,160}20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]*.{0,80}' p.html | head -5
           echo "Lo que sigue en la página tras </head> (resumen de etiquetas con fecha):"; grep -oE '<time[^>]*>[^<]*</time>' p.html | head
           echo "Cabecera:"; sed -n 's/.*<head>\(.*\)<\/head>.*/\1/p' p.html | sed 's/></>\n</g' | grep -v '^<meta property' | head -40
+
+      - name: Vista previa al compartir (og:image y descripción)
+        run: |
+          B=https://hanakomatcha.github.io/Kanji_Garden
+          for u in "$B/" "$B/index.html"; do
+            echo "== $u"; curl -fsSL "$u" | grep -oE '<meta (property|name)="(og:[a-z:]*|twitter:image|description)"[^>]*>' | head -8
+          done
+          curl -sS -o og.png -w "og-image: %{http_code} %{size_download} B %{content_type}\n" "$B/static/og-image.png"
+          sha256sum og.png
