@@ -117,7 +117,7 @@
   // 2) Pregunta al DNS público si el dominio existe y recibe correo (solo se envía el dominio).
   var DOMINIOS = ["gmail.com", "hotmail.com", "hotmail.es", "hotmail.com.mx", "outlook.com", "outlook.es",
     "live.com", "live.com.mx", "msn.com", "yahoo.com", "yahoo.com.mx", "yahoo.es", "icloud.com", "me.com",
-    "proton.me", "protonmail.com", "aol.com", "gmx.com", "zoho.com"];
+    "proton.me", "protonmail.com", "protonmail.ch", "pm.me", "aol.com", "gmx.com", "zoho.com"];
   var TLD_MAL = { con: "com", cmo: "com", ocm: "com", cpm: "com", vom: "com", xom: "com", comm: "com", co: "com", cm: "com", om: "com" };
 
   function distancia(a, b) {
