@@ -159,3 +159,46 @@ jobs:
           })();
           JS
           node correo.js
+      - name: Áreas de toque en un teléfono
+        run: |
+          cat > toque.js <<'JS'
+          const { chromium, devices } = require("playwright");
+          const B = "https://hanakomatcha.github.io/Kanji_Garden/";
+          (async () => {
+            const b = await chromium.launch(); const ctx = await b.newContext({ ...devices["Pixel 7"] }); const p = await ctx.newPage();
+            await p.goto(B, { waitUntil: "networkidle" });
+            const extra = await p.$$eval("a[href]", as => [...new Set(as.map(a => a.href))].filter(h => h.startsWith("https://hanakomatcha.github.io/Kanji_Garden/") && !h.includes("#")).slice(0, 40));
+            const paginas = [B, B + "kanji/", B + "kanji/%E6%97%A5", ...extra.filter(h => /\/(vocab|gram|compon|buscador|blog|cuaderno)[^/]*\/?$/i.test(h)).slice(0, 6)];
+            for (const url of [...new Set(paginas)]) {
+              await p.goto(url, { waitUntil: "networkidle" }).catch(() => {});
+              const r = await p.evaluate(() => {
+                const sel = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[onclick],label[for]";
+                const desc = e => (e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : "") + " «" + (e.innerText || e.value || e.getAttribute("aria-label") || e.title || "").trim().replace(/\s+/g, " ").slice(0, 22) + "»");
+                const enTexto = e => e.tagName === "A" && e.closest("p,li,td,article .popover-hint") && getComputedStyle(e).display === "inline";
+                const els = [...document.querySelectorAll(sel)].filter(e => { const s = getComputedStyle(e), q = e.getBoundingClientRect(); return q.width > 0 && q.height > 0 && s.visibility !== "hidden" && s.display !== "none" && q.right > 0 && q.left < innerWidth; });
+                const chicos = [], tapados = [], encimados = [];
+                for (const e of els) {
+                  const q = e.getBoundingClientRect();
+                  if (!enTexto(e) && (q.width < 40 || q.height < 40)) chicos.push(desc(e) + " " + Math.round(q.width) + "×" + Math.round(q.height));
+                  if (q.top >= 0 && q.bottom <= innerHeight) {
+                    const cx = q.left + q.width / 2, cy = q.top + q.height / 2, h = document.elementFromPoint(cx, cy);
+                    if (h && h !== e && !e.contains(h) && !h.contains(e) && !(e.tagName === "LABEL" && h === document.getElementById(e.htmlFor))) tapados.push(desc(e) + " → el toque cae en " + desc(h.closest(sel) || h));
+                  }
+                }
+                for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
+                  const a = els[i], c = els[j]; if (a.contains(c) || c.contains(a)) continue;
+                  const x = a.getBoundingClientRect(), y = c.getBoundingClientRect();
+                  const w = Math.min(x.right, y.right) - Math.max(x.left, y.left), hh = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
+                  if (w > 2 && hh > 2) encimados.push(desc(a) + " ⟷ " + desc(c) + " (" + Math.round(w) + "×" + Math.round(hh) + ")");
+                }
+                return { total: els.length, chicos, tapados, encimados };
+              });
+              console.log("\n=== " + decodeURI(url.replace(B, "/")) + " · " + r.total + " tocables");
+              console.log("Encimados (" + r.encimados.length + "):"); r.encimados.slice(0, 15).forEach(x => console.log("  " + x));
+              console.log("Centro tapado por otro (" + r.tapados.length + "):"); r.tapados.slice(0, 15).forEach(x => console.log("  " + x));
+              console.log("Menores de 40 px (" + r.chicos.length + "):"); r.chicos.slice(0, 25).forEach(x => console.log("  " + x));
+            }
+            await b.close();
+          })();
+          JS
+          node toque.js
