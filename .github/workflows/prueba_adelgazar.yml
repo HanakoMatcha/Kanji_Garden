@@ -75,14 +75,15 @@ jobs:
           (async () => {
             const b = await chromium.launch();
             for (const [nombre, url] of [["copia nueva", "http://localhost:8001/Kanji_Garden/kanji/%E5%BD%A2"], ["sitio publicado", "https://hanakomatcha.github.io/Kanji_Garden/kanji/%E5%BD%A2"]]) {
-              const ctx = await b.newContext(devices["Pixel 7"]); const p = await ctx.newPage(); const t0 = Date.now();
+              const ctx = await b.newContext(devices["Pixel 7"]); const p = await ctx.newPage(); const t0 = Date.now(); const pendientes = [];
               const log = (m) => console.log(`  [${nombre} +${((Date.now() - t0) / 1000).toFixed(1)} s] ${m}`);
               p.on("console", (m) => log("consola: " + m.text().slice(0, 160)));
               p.on("pageerror", (e) => log("error: " + e.message));
               p.on("framenavigated", (f) => { if (f === p.mainFrame()) log("navegó a " + f.url().slice(0, 90)); });
               p.on("request", (r) => { if (/enlaces/.test(decodeURIComponent(r.url()))) log("pide " + decodeURIComponent(r.url()).slice(-40)); });
               p.on("requestfinished", (r) => { if (/enlaces/.test(decodeURIComponent(r.url()))) log("llegó " + decodeURIComponent(r.url()).slice(-40)); });
-              await p.goto(url, { waitUntil: "networkidle" }); await p.waitForTimeout(2000);
+              await p.goto(url, { waitUntil: "load" }); await p.waitForTimeout(4000);
+              p.on("requestfinished", (r) => { if (Date.now() - t0 < 60000 && !/enlaces/.test(decodeURIComponent(r.url()))) pendientes.push(r.url().slice(0, 70)); });
               log("controlada por SW: " + await p.evaluate(() => !!navigator.serviceWorker.controller));
               for (let k = 0; k < 3; k++) {
                 const bt = await p.$("button[data-kg-enlaces]"); if (!bt) { log("ya no hay botón"); break; }
@@ -94,6 +95,7 @@ jobs:
                 log((ok ? "listo" : "SIN RESPUESTA") + ` en ${Date.now() - t} ms · lista: ` + await p.evaluate(() => document.querySelectorAll(".backlinks li").length));
                 if (!ok) break;
               }
+              log("peticiones tras cargar (muestra): " + pendientes.length + " · " + [...new Set(pendientes.map((u) => u.replace(/[?#].*/, "").replace(/\/[^/]*$/, "/")))].slice(0, 8).join(" "));
               await ctx.close();
             }
             await b.close();
