@@ -28,6 +28,16 @@ for (const hoja of hojas) {
   let css = fs.readFileSync(hoja, "utf8");
   let cambios = 0;
   css = css.replace(reVar, (m, nombre, valor) => (/\bJigmo\b/.test(valor) ? m : (cambios++, `${nombre}:${valor.trimEnd()}, Jigmo`)));
+  // También las reglas que fijan la fuente a mano (p. ej. «h1,h2…{font-family:Schibsted Grotesk}» de
+  // la capa de fuentes de Quartz): sin Jigmo al final, los títulos con kanji raros salían en tofu.
+  // Las @font-face se saltan (ahí font-family es el nombre de la fuente, no una lista).
+  css = css.replace(/(@font-face\s*\{[^}]*\})|font-family:([^;}]*)/g, (m, cara, valor) => {
+    if (cara || /\bJigmo\b|var\(|^\s*(inherit|initial|unset|revert)\b/.test(valor)) return m;
+    const imp = valor.match(/\s*!important\s*$/);
+    const base = imp ? valor.slice(0, imp.index) : valor;
+    cambios++;
+    return `font-family:${base.trimEnd()}, Jigmo${imp ? " !important" : ""}`;
+  });
   if (!cambios) continue;
   variables += cambios;
   // Las @font-face, una sola vez: en la hoja de la raíz que declara --bodyFont (la de Quartz).
@@ -38,7 +48,7 @@ for (const hoja of hojas) {
     css += "\n" + reglas.replace(/url\("([^"]+)"\)/g, (_, n) => `url("${rel}/${n}")`);
   }
   fs.writeFileSync(hoja, css);
-  console.log(`Jigmo en ${hoja}: ${cambios} variables de fuente${hoja === principal ? " y las @font-face" : ""}`);
+  console.log(`Jigmo en ${hoja}: ${cambios} listas de fuentes${hoja === principal ? " y las @font-face" : ""}`);
 }
 if (!principal) console.log("::warning::No encontré la hoja principal con --bodyFont: las @font-face de Jigmo no se añadieron");
 console.log(`Variables de fuente con Jigmo: ${variables}`);
