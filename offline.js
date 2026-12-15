@@ -1,4 +1,4 @@
-// Kanji Garden sin conexión: registra el service worker (pwa/sw.js), pone un botón 📥 junto
+// Kanji Garden sin conexión: registra el service worker (pwa/sw.js), pone un botón (disquete) junto
 // al de modo oscuro y abre el panel para descargar paquetes y mantenerlos al día.
 // Se inyecta en el <head> de todas las páginas desde deploy.yml, como los demás scripts.
 //
@@ -583,7 +583,7 @@
     b.type = "button";
     b.title = "Usar sin conexión";
     b.setAttribute("aria-label", "Usar sin conexión");
-    b.textContent = "📥";
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11.2L21 7.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7.5 3v5h8V3"/><path d="M12.5 5v1"/><rect x="7" y="13" width="10" height="8" rx="1"/></svg>';
     b.addEventListener("click", abrirPanel);
     modo.parentNode.insertBefore(b, modo);
   }
@@ -784,8 +784,8 @@
 
   var css = document.createElement("style");
   css.textContent =
-    "#kg-offline-btn{background:none;border:none;cursor:pointer;font-size:1.05rem;padding:0 .3rem;line-height:1;opacity:.85}" +
-    "#kg-offline-btn:hover{opacity:1}" +
+    "#kg-offline-btn{background:none;border:none;cursor:pointer;padding:0 6px;height:32px;display:inline-flex;align-items:center;justify-content:center;vertical-align:top;color:var(--darkgray);border-radius:8px}" +
+    "#kg-offline-btn:hover{color:var(--secondary)}" +
     "#kg-offline{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}" +
     "#kg-offline[hidden]{display:none}" +
     ".kg-off-caja{position:relative;background:var(--light);color:var(--dark);border:1px solid var(--lightgray);border-radius:12px;padding:18px 20px;max-width:520px;width:100%;max-height:90vh;overflow:auto;overflow-x:hidden;overflow-wrap:anywhere;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.3)}" +

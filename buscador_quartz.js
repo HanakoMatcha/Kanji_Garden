@@ -6,7 +6,7 @@
 // Al abrir el buscador aparecen dos botones bajo la caja de texto: «✍ Dibujar» (reconocimiento
 // de Google Input Tools) y «部 Radicales» (RADKFILE del EDRDG, static/buscador.json). Cada kanji
 // que se pulsa se escribe en la caja y se lanza el evento "input": Quartz busca solo.
-// Junto al botón «Search» de la barra lateral hay además un atajo ✍ que abre el buscador ya
+// Junto al botón «Search» de la barra lateral hay además un atajo (pincel) que abre el buscador ya
 // en modo dibujo. La página completa sigue en /buscar/ (buscador.html).
 (function () {
   if (window.__kanjiBuscadorQuartz) { window.__kanjiBuscadorQuartz(); return; }
@@ -45,8 +45,8 @@
     ".kg-rad-res { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 8px; max-height: 22vh; overflow-y: auto; }",
     ".kg-rad-res .kg-cand { font-size: 1.1rem; min-width: 1.7em; height: 1.7em; }",
     ".kg-rad-res .kg-num { background: var(--gray); }",
-    ".kg-atajo { font: inherit; flex: 0 0 auto; height: 2rem; padding: 0 8px; margin-left: 6px; border-radius: 4px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; }",
-    ".kg-atajo:hover { border-color: var(--secondary); color: var(--secondary); }",
+    ".kg-atajo { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 6px; margin-left: 4px; border: none; border-radius: 8px; background: none; color: var(--darkgray); cursor: pointer; }",
+    ".kg-atajo:hover { color: var(--secondary); }",
     ".search.kg-con-atajo { display: flex; align-items: center; }",
   ].join("\n");
   var estilo = document.createElement("style");
@@ -293,10 +293,11 @@
       if (m && modo !== m) abrirModo(m); else if (modo === "dibujo") ajustar();
     }).observe(contenedor, { attributes: true, attributeFilter: ["class"] });
 
-    // Atajo ✍ junto al botón «Search»: abre el buscador directamente en modo dibujo.
+    // Atajo (pincel) junto al botón «Search»: abre el buscador directamente en modo dibujo.
     if (boton && !search.querySelector(".kg-atajo")) {
       var atajo = document.createElement("button");
-      atajo.type = "button"; atajo.className = "kg-atajo"; atajo.textContent = "✍";
+      atajo.type = "button"; atajo.className = "kg-atajo";
+      atajo.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 13.4 10.6"/><path d="m11.6 9.6 2.8 2.8"/><path d="M11.4 11.7C9 10.6 6.6 12 6.1 14.6c-.4 2.3-1.4 4.2-3.1 5.9 3.1.5 6.6-.2 8.7-2.4 1.6-1.7 1.6-4.4-.3-6.4z"/></svg>';
       atajo.title = "Buscar kanji dibujándolo o por radicales";
       atajo.setAttribute("aria-label", atajo.title);
       atajo.addEventListener("click", function (ev) {

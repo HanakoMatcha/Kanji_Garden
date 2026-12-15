@@ -841,6 +841,29 @@ jobs:
             text-shadow: 0 0 16px rgba(93, 255, 154, 0.4) !important;
             margin: 0.5rem 0 1rem 0 !important;
           }
+
+          /* =========================================================
+             TELÉFONO: barra de herramientas y áreas de toque (~44 px)
+             ========================================================= */
+          @media (max-width: 800px) {
+            .left.sidebar > .flex-component { flex: 1 1 100%; gap: 4px; align-items: center; }
+            .left.sidebar > .flex-component > div { display: flex; align-items: center; gap: 4px; }
+            .left.sidebar > .flex-component > div:first-child { flex: 1 1 auto; min-width: 0; }
+            .left.sidebar .search { width: 100%; gap: 4px; }
+            .left.sidebar .search > .search-button { flex: 1 1 auto; min-width: 0; height: 44px; border-radius: 10px; }
+            .left.sidebar .darkmode, .left.sidebar .readermode, .left.sidebar .kg-atajo, .left.sidebar #kg-offline-btn {
+              flex: 0 0 44px; width: 44px !important; height: 44px !important; margin: 0 !important; padding: 0 !important; border-radius: 10px;
+            }
+            .left.sidebar .darkmode svg, .left.sidebar .readermode svg { left: calc(50% - 10px); top: calc(50% - 10px); }
+            #kg-cuenta .kg-btn { min-height: 44px; }
+            .btn-chip-filtro { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+            .btn-chip-reset { min-height: 36px; }
+            .btn-chip-glifo, .btn-chip-num { min-width: 40px; min-height: 40px; }
+            .fila-menu-filtro { gap: 6px; }
+            .kanji-quiz-botones button { min-height: 40px; }
+            .global-graph-icon { width: 44px !important; height: 44px !important; }
+            .chip-jlpt, .chip-tax { padding-top: 8px !important; padding-bottom: 8px !important; }
+          }
           EOF
 
       - name: Colores del editor y estética de cuaderno en el blog (citas con cinta washi, notas adhesivas)
