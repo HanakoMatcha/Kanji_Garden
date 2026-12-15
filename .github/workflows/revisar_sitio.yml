@@ -90,3 +90,10 @@ jobs:
           })();
           JS
           node prueba.cjs
+
+      - name: Variables de fuente de títulos
+        run: |
+          B=https://hanakomatcha.github.io/Kanji_Garden
+          curl -fsSL "$B/estilos.css" -o e.css; grep -oE -- '--(header|title|body|code)Font:[^;}]*' e.css | sort | uniq -c
+          grep -oE 'h1[^{]{0,40}\{[^}]*font-family[^}]*' e.css | head -5
+          curl -fsSL "$B/kanji/%F0%B2%98%9E" -o f.html; grep -oE -- '--(header|title)Font:[^;}]*' f.html | head; grep -oE '<h1[^>]*>' f.html | head -3
