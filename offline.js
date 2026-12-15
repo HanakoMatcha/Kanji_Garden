@@ -24,16 +24,26 @@
   document.addEventListener("nav", ponerGrafo);
   document.addEventListener("DOMContentLoaded", ponerGrafo);
 
-  // Backlinks largos: el resto se baja al pedirlo.
+  // Backlinks largos: el resto va en archivos de 500 («<página>.enlaces-N.html»); cada clic baja uno.
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("button[data-kg-enlaces]");
-    if (!b) return;
+    if (!b || b.disabled) return;
     var li = b.parentNode;
+    var parte = +b.getAttribute("data-parte"), partes = +b.getAttribute("data-partes"), quedan = +b.getAttribute("data-quedan");
+    var texto = b.textContent;
     b.disabled = true;
     b.textContent = "Cargando…";
-    fetch(new URL(encodeURIComponent(b.getAttribute("data-kg-enlaces")), location.href))
+    fetch(new URL(encodeURIComponent(b.getAttribute("data-kg-enlaces") + "-" + parte + ".html"), location.href))
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
-      .then(function (html) { li.insertAdjacentHTML("afterend", html); li.remove(); })
+      .then(function (html) {
+        li.insertAdjacentHTML("beforebegin", html);
+        quedan -= (html.match(/<li>/g) || []).length;
+        if (parte >= partes || quedan <= 0) { li.remove(); return; }
+        b.setAttribute("data-parte", parte + 1);
+        b.setAttribute("data-quedan", quedan);
+        b.textContent = quedan > 500 ? "Ver 500 más (quedan " + quedan.toLocaleString("es-MX") + ")" : "Ver " + quedan.toLocaleString("es-MX") + " más";
+        b.disabled = false;
+      })
       .catch(function () { b.disabled = false; b.textContent = "No se pudieron cargar. Reintentar"; });
   });
 })();

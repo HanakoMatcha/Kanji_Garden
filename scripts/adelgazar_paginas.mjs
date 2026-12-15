@@ -14,7 +14,7 @@
 //  8. Enlaces de cabecera de sobra: la segunda copia de las fuentes de Google, KaTeX (no hay
 //     fórmulas) y una precarga del script que se carga justo después.
 //  9. Backlinks: si son más de 60, la página trae los primeros y el resto se baja al pedirlo
-//     (archivo «<página>.enlaces.html» al lado). 形 pesaba 414 KB por 7 000 enlaces.
+//     (archivos «<página>.enlaces-N.html» de 500 al lado). 形 pesaba 414 KB por 7 000 enlaces.
 // Uso: node scripts/adelgazar_paginas.mjs public
 import fs from "node:fs";
 import path from "node:path";
@@ -212,7 +212,9 @@ function cabecera(html) {
 }
 
 // ---------------------------------------------------------------- 9. backlinks largos
-const TOPE_ENLACES = 60;
+const TOPE_ENLACES = 60, POR_PARTE = 500;
+// El mismo texto lo pone offline.js después de cada «Ver más».
+const textoMas = (quedan) => quedan > POR_PARTE ? `Ver ${POR_PARTE} más (quedan ${quedan.toLocaleString("es-MX")})` : `Ver ${quedan.toLocaleString("es-MX")} más`;
 let conEnlacesAparte = 0, bytesEnlacesAparte = 0;
 function backlinks(html, p) {
   const i = html.indexOf('<div class="backlinks">');
@@ -225,11 +227,16 @@ function backlinks(html, p) {
   const items = html.slice(ini, fin).match(/<li>[\s\S]*?<\/li>/g) || [];
   if (items.length <= TOPE_ENLACES + 20) return html;
   const resto = items.slice(TOPE_ENLACES);
-  const archivo = path.basename(p, ".html") + ".enlaces.html";
-  fs.writeFileSync(path.join(path.dirname(p), archivo), resto.join(""));
+  // El resto, en archivos de 500 al lado de la página: cada «Ver más» baja e inserta solo uno.
+  const base = path.basename(p, ".html") + ".enlaces";
+  const partes = Math.ceil(resto.length / POR_PARTE);
+  for (let k = 0; k < partes; k++) {
+    const trozo = resto.slice(k * POR_PARTE, (k + 1) * POR_PARTE).join("");
+    fs.writeFileSync(path.join(path.dirname(p), `${base}-${k + 1}.html`), trozo);
+    bytesEnlacesAparte += Buffer.byteLength(trozo);
+  }
   conEnlacesAparte++;
-  bytesEnlacesAparte += Buffer.byteLength(resto.join(""));
-  const boton = `<li class="kg-mas-enlaces"><button type="button" class="kg-btn" data-kg-enlaces="${archivo.replace(/"/g, "&quot;")}">Ver ${resto.length.toLocaleString("es-MX")} más</button></li>`;
+  const boton = `<li class="kg-mas-enlaces"><button type="button" class="kg-btn" data-kg-enlaces="${base.replace(/"/g, "&quot;")}" data-parte="1" data-partes="${partes}" data-quedan="${resto.length}">${textoMas(resto.length)}</button></li>`;
   const cola = html.slice(ini, fin).replace(/<li>[\s\S]*?<\/li>/g, "");
   return html.slice(0, ini) + items.slice(0, TOPE_ENLACES).join("") + boton + cola + html.slice(fin);
 }
