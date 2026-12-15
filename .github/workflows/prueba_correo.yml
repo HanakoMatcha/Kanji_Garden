@@ -1,0 +1,26 @@
+name: Probar revisión de correo (temporal)
+on:
+  push:
+    branches: [blog-cuaderno]
+    paths: [".github/workflows/prueba_correo.yml"]
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: blog-cuaderno }
+      - name: CORS de dns.google
+        run: curl -sS -D - -o /dev/null -H "Origin: https://hanakomatcha.github.io" "https://dns.google/resolve?name=hotmail.con&type=MX" | grep -i "^HTTP\|access-control"
+      - name: revisarCorreo con dominios reales
+        run: |
+          node -e '
+            const s=require("fs").readFileSync("notas.js","utf8");
+            const a=s.indexOf("  var DOMINIOS"), b=s.indexOf("  function abrirLogin");
+            global.navigator={onLine:true};
+            const f=new Function(s.slice(a,b)+"return revisarCorreo;")();
+            (async()=>{ for (const c of ["a@hotmail.con","a@gmail.com","a@unam.mx","a@ciencias.unam.mx","a@estonoexiste-kg-12345.com","a@example.com","a@github.com","a@protonmail.ch","a@nombre","a@sub.hotmial.com.mx"])
+              console.log(c.padEnd(30), JSON.stringify(await f(c))); })();
+          '
