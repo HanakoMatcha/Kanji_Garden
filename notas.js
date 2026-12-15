@@ -319,18 +319,19 @@
         var fila = { user_id: usuario.id, slug: slug, titulo: tituloActual(), texto: area.value };
         if (publica) fila.publica = publica.checked;
         sb.from("notas").upsert(fila, { onConflict: "user_id,slug" }).then(function (r) {
-          estado.textContent = r.error ? "No se pudo guardar: " + r.error.message : "Guardado";
+          estado.textContent = r.error ? "No se pudo guardar: " + r.error.message : "✓ Guardado";
         });
       }
 
       area.addEventListener("input", function () {
-        estado.textContent = "…";
+        estado.textContent = "Sin guardar…";
         clearTimeout(guardarTimer);
         guardarTimer = setTimeout(guardar, 900);
       });
       area.addEventListener("blur", function () { if (guardarTimer) guardar(); });
 
-      var pie = [estado];
+      var botonGuardar = el("button", { type: "button", class: "kg-btn", texto: "Guardar", onclick: guardar });
+      var pie = [botonGuardar, estado];
       if (esAdmin) {
         publica = el("input", { type: "checkbox" });
         publica.checked = !!actual.publica;
