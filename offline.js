@@ -479,8 +479,17 @@
         if (todas.indexOf(n[0]) === -1) return [n[1], 0, 0];
         return caches.open(n[0]).then(function (c) {
           if (n[0] !== EXTERNOS) return c.keys().then(function (k) { return [n[1], k.length, 0]; });
-          return c.matchAll().then(function (rs) {
-            return [n[1], rs.length, rs.filter(function (r) { return r.type === "opaque"; }).length];
+          // De una en una en tandas: con miles de entradas, matchAll() falla («Operation too large»).
+          return c.keys().then(function (ks) {
+            var opacos = 0, i = 0;
+            function tanda() {
+              if (i >= ks.length) return Promise.resolve();
+              var parte = ks.slice(i, i += 200);
+              return Promise.all(parte.map(function (q) {
+                return c.match(q).then(function (r) { if (r && r.type === "opaque") opacos++; });
+              })).then(tanda);
+            }
+            return tanda().then(function () { return [n[1], ks.length, opacos]; });
           });
         });
       })).then(function (filas) {
@@ -643,7 +652,7 @@
     }
     h += '<div class="kg-off-progreso"></div><p class="kg-off-nota kg-off-espacio"></p>' +
       '<p class="kg-off-nota"><button type="button" class="kg-off-btn" data-accion="desglose">Ver desglose por caché</button></p>' +
-      '<div class="kg-off-nota kg-off-desglose"></div></div>';
+      '<div class="kg-off-nota kg-off-desglose" style="overflow-wrap:anywhere"></div></div>';
     // Al repintar, la caja conserva por dónde ibas (si no, salta arriba cada vez).
     var cajaVieja = panel.querySelector(".kg-off-caja"), desplazado = cajaVieja ? cajaVieja.scrollTop : 0;
     panel.innerHTML = h;
@@ -780,7 +789,7 @@
     "#kg-offline-btn:hover{opacity:1}" +
     "#kg-offline{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}" +
     "#kg-offline[hidden]{display:none}" +
-    ".kg-off-caja{position:relative;background:var(--light);color:var(--dark);border:1px solid var(--lightgray);border-radius:12px;padding:18px 20px;max-width:520px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}" +
+    ".kg-off-caja{position:relative;background:var(--light);color:var(--dark);border:1px solid var(--lightgray);border-radius:12px;padding:18px 20px;max-width:520px;width:100%;max-height:90vh;overflow:auto;overflow-x:hidden;overflow-wrap:anywhere;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.3)}" +
     ".kg-off-caja h2{margin:0 0 .4rem;font-size:1.2rem}" +
     ".kg-off-cerrar{position:absolute;top:8px;right:10px;background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--gray)}" +
     ".kg-off-nota{font-size:.82rem;color:var(--gray);margin:.4rem 0}" +
