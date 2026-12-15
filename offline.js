@@ -180,6 +180,7 @@
         a.ultimaRevision = Date.now();
         delete a.pendiente;
         guardarAjustes(a);
+        seleccion = null; // que el panel vuelva a marcar todo lo ya descargado
         progreso.texto = progreso.fallos
           ? "Listo, con " + progreso.fallos + " archivos que no se pudieron bajar (se reintentan en la próxima revisión)."
           : (progreso.total ? "✓ Listo sin conexión." : "✓ Ya estaba al día.");
