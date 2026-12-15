@@ -1106,6 +1106,8 @@ jobs:
       - name: Preparar la app offline
         run: |
           cp pwa/sw.js pwa/manifest.webmanifest pwa/icon-*.png public/
+          # Imagen de vista previa al compartir el enlace (WhatsApp, etc.), en lugar de la de Quartz.
+          mkdir -p public/static && cp pwa/og-image.png public/static/og-image.png
           node scripts/paquetes_offline.mjs public
 
       - name: Tamaño del sitio (límite de GitHub Pages 1 GB)
