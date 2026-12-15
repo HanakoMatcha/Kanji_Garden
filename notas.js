@@ -560,6 +560,9 @@
   var css = document.createElement("style");
   css.textContent =
     "#kg-cuenta{margin-top:.6rem;max-width:min(186px,100%);min-width:0;font-size:.8rem;display:flex;flex-direction:column;gap:6px}" +
+    // En teléfonos el encabezado de Quartz es una sola fila: con la cuenta dentro, era ~70 px más
+    // ancho que la pantalla y toda la página (y el panel sin conexión) se movía a los lados.
+    "@media (max-width:800px){.left.sidebar{flex-wrap:wrap;max-width:100%;min-width:0}#kg-cuenta{flex:1 1 100%;max-width:100%;margin-top:.2rem}}" +
     "#kg-cuenta .kg-cuenta-quien{color:var(--gray);min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
     ".kg-cuenta-botones{display:flex;gap:6px;flex-wrap:wrap}" +
     ".kg-btn{font:inherit;font-size:.8rem;padding:5px 12px;border-radius:8px;cursor:pointer;" +

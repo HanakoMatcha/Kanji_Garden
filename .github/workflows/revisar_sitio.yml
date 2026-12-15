@@ -110,6 +110,8 @@ jobs:
               localStorage.setItem("sb-hkobulaglbllhosujlqz-auth-token", JSON.stringify({ access_token: "x", refresh_token: "x", token_type: "bearer",
                 expires_in: 86400, expires_at: t, user: { id: "00000000-0000-0000-0000-000000000000", email: "nombreapellido@gmail.com", aud: "authenticated" } }));
             });
+            const arreglo = process.env.ARREGLO || "";
+            if (arreglo) await ctx.addInitScript((css) => { document.addEventListener("DOMContentLoaded", () => { const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st); }); }, arreglo);
             for (const u of ["", "kanji/", "kanji/%E6%97%A5", "#panel"]) {
               if (u === "#panel") {
                 await p.goto("https://hanakomatcha.github.io/Kanji_Garden/", { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
@@ -131,3 +133,5 @@ jobs:
           })();
           JS
           node ancho.cjs
+          echo "======== Con el arreglo de notas.js (vista previa)"
+          ARREGLO='@media (max-width:800px){.left.sidebar{flex-wrap:wrap;max-width:100%;min-width:0}#kg-cuenta{flex:1 1 100%;max-width:100%;margin-top:.2rem}}' node ancho.cjs
