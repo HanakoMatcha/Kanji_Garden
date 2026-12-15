@@ -97,3 +97,26 @@ jobs:
           curl -fsSL "$B/estilos.css" -o e.css; grep -oE -- '--(header|title|body|code)Font:[^;}]*' e.css | sort | uniq -c
           grep -oE 'h1[^{]{0,40}\{[^}]*font-family[^}]*' e.css | head -5
           curl -fsSL "$B/kanji/%F0%B2%98%9E" -o f.html; grep -oE -- '--(header|title)Font:[^;}]*' f.html | head; grep -oE '<h1[^>]*>' f.html | head -3
+
+      - name: Qué se sale a lo ancho en un teléfono
+        run: |
+          cat > ancho.cjs <<'JS'
+          const { chromium, devices } = require("playwright");
+          (async () => {
+            const b = await chromium.launch(); const ctx = await b.newContext({ ...devices["Pixel 7"] }); const p = await ctx.newPage();
+            for (const u of ["", "kanji/", "kanji/%E6%97%A5"]) {
+              await p.goto("https://hanakomatcha.github.io/Kanji_Garden/" + u, { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
+              console.log("==", u || "inicio", await p.evaluate(() => {
+                const w = document.documentElement.clientWidth, out = [];
+                for (const e of document.querySelectorAll("body *")) {
+                  const r = e.getBoundingClientRect();
+                  if (r.width && r.right > w + 1) out.push([r.right | 0, e.tagName + (e.id ? "#" + e.id : "") + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : "")]);
+                }
+                out.sort((a, b) => b[0] - a[0]);
+                return { ancho: w, scrollWidth: document.documentElement.scrollWidth, seSalen: out.slice(0, 12) };
+              }));
+            }
+            await b.close();
+          })();
+          JS
+          node ancho.cjs
