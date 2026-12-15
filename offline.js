@@ -470,6 +470,29 @@
     }).catch(function (e) { console.warn("Kanji Garden: no se pudo limpiar", e); return false; })
       .then(function (r) { limpiando = false; return r; });
   }
+  // Cuántos archivos guarda cada caché. Solo cuenta (no lee el contenido, sería muy lento con ~65 000).
+  // En «externos» separa los opacos: Chrome les asigna un tamaño inflado al calcular el espacio usado.
+  function desglose() {
+    var nombres = [[PAQUETES, "Paquetes descargados"], ["kg-visitas", "Páginas visitadas"], [EXTERNOS, "Externos (trazos, imágenes, fuentes)"], [META, "Listas internas de la app"]];
+    return caches.keys().then(function (todas) {
+      return Promise.all(nombres.map(function (n) {
+        if (todas.indexOf(n[0]) === -1) return [n[1], 0, 0];
+        return caches.open(n[0]).then(function (c) {
+          if (n[0] !== EXTERNOS) return c.keys().then(function (k) { return [n[1], k.length, 0]; });
+          return c.matchAll().then(function (rs) {
+            return [n[1], rs.length, rs.filter(function (r) { return r.type === "opaque"; }).length];
+          });
+        });
+      })).then(function (filas) {
+        var otras = todas.filter(function (t) { return !nombres.some(function (n) { return n[0] === t; }); });
+        var total = filas.reduce(function (s, f) { return s + f[1]; }, 0);
+        return "<b>Archivos guardados por caché</b><br>" + filas.map(function (f) {
+          return f[0] + ": " + f[1].toLocaleString() + (f[2] ? " (" + f[2].toLocaleString() + " opacos)" : "");
+        }).join("<br>") + "<br>Total: " + total.toLocaleString() + " archivos" +
+          (otras.length ? "<br>Otras cachés: " + otras.map(function (t) { return String(t).replace(/[<>&"]/g, ""); }).join(", ") : "");
+      });
+    }).catch(function (e) { return "No se pudo contar (" + (e && e.message) + ")."; });
+  }
   function reanudarPendiente() {
     var a = ajustes();
     if (trabajando || !a.pendiente || !a.pendiente.length || !navigator.onLine) return;
@@ -618,7 +641,9 @@
         "</div>";
       if (a.ultimaRevision) h += '<p class="kg-off-nota">Última revisión: ' + new Date(a.ultimaRevision).toLocaleString() + "</p>";
     }
-    h += '<div class="kg-off-progreso"></div><p class="kg-off-nota kg-off-espacio"></p></div>';
+    h += '<div class="kg-off-progreso"></div><p class="kg-off-nota kg-off-espacio"></p>' +
+      '<p class="kg-off-nota"><button type="button" class="kg-off-btn" data-accion="desglose">Ver desglose por caché</button></p>' +
+      '<div class="kg-off-nota kg-off-desglose"></div></div>';
     // Al repintar, la caja conserva por dónde ibas (si no, salta arriba cada vez).
     var cajaVieja = panel.querySelector(".kg-off-caja"), desplazado = cajaVieja ? cajaVieja.scrollTop : 0;
     panel.innerHTML = h;
@@ -673,6 +698,14 @@
           return;
         }
         if (acc === "instalar" && avisoInstalar) { avisoInstalar.prompt(); avisoInstalar = null; return; }
+        if (acc === "desglose") {
+          b.disabled = true; b.textContent = "Contando…";
+          desglose().then(function (html) {
+            var d = panel.querySelector(".kg-off-desglose"); if (d) d.innerHTML = html;
+            b.disabled = false; b.textContent = "Actualizar desglose";
+          });
+          return;
+        }
         if (acc === "visitas") {
           // Solo la caché de páginas visitadas: no toca lo descargado, ni la sesión, ni las notas (están en Supabase).
           if (!confirm("¿Borrar las páginas visitadas guardadas en este dispositivo? Lo descargado y tus notas no se tocan.")) return;
