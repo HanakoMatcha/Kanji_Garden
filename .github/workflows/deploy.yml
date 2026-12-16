@@ -48,7 +48,7 @@ jobs:
           huella=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
             -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}' \
             | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'diccionario_ja.js', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', 'offline.js', 'pwa/**', 'scripts/paquetes_offline.mjs', 'vendor/**', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'laboratorio.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'diccionario_ja.js', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', 'offline.js', 'pwa/**', 'scripts/paquetes_offline.mjs', 'vendor/**', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -906,6 +906,9 @@ jobs:
           # Editor de las tablas de Supabase (solo admins): /editor/
           mkdir -p public/editor
           cp editor.html public/editor/index.html
+          # Laboratorio de lectura (solo admins): /laboratorio/
+          mkdir -p public/laboratorio
+          cp laboratorio.html public/laboratorio/index.html
           cp herramientas_md.js formato.css cuaderno.css public/editor/
           # Fichas enlazadas que requieren atención (las calcula build_test.js): sección «Pendientes».
           if [ -f pendientes.json ]; then cp pendientes.json public/editor/; else echo "::warning::No se generó pendientes.json"; fi

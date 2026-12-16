@@ -86,6 +86,7 @@
     caja.appendChild(el("div", { class: "kg-cuenta-botones" }, [
       el("button", { type: "button", class: "kg-btn", texto: "Mis notas", onclick: abrirMisNotas }),
       esAdmin ? el("a", { class: "kg-btn", href: BASE + "/editor/", "data-router-ignore": "", texto: "Editor" }) : null,
+      esAdmin ? el("a", { class: "kg-btn", href: BASE + "/laboratorio/", "data-router-ignore": "", texto: "Laboratorio" }) : null,
       el("button", { type: "button", class: "kg-btn kg-btn-sec", texto: "Salir", onclick: function () { sb.auth.signOut(); } })
     ]));
   }
