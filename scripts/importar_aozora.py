@@ -196,7 +196,7 @@ def importar(card_url):
     texto = crudo.decode("cp932", "replace")
     lector = Lector(url_libro)
     lector.feed(texto)
-    creditos = re.sub(r"\n{3,}", "\n\n", "".join(lector.creditos)).strip()
+    creditos = re.sub(r"\n\s*\n+", "\n", "".join(lector.creditos)).strip()
     return {
         "fuente_url": card_url,
         "tipo": "aozora",

@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Laboratorio · Kanji Garden</title>
+<script>
+  // Mismo tema que el jardín (Quartz guarda la elección en localStorage("theme")).
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("theme"); } catch (e) {}
+    if (t !== "dark" && t !== "light") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;600&display=swap">
+<style>
+  :root, :root[data-theme="light"] {
+    --light: #f4ecd8; --lightgray: #e4d8bd; --gray: #8f7f62; --darkgray: #5c4636; --dark: #3e2a1e;
+    --secondary: #557a44; --tertiary: #c2477a; --panel: rgba(255, 255, 255, 0.45);
+    --papel: #fffaf0; --papel-borde: #e2d3b0; --lomo: rgba(62, 42, 30, 0.16); --sombra: 0 6px 24px rgba(62, 42, 30, 0.18);
+    --falta: #c2477a; --sel: rgba(85, 122, 68, 0.16);
+  }
+  :root[data-theme="dark"] {
+    --light: #1b1028; --lightgray: #2e1c42; --gray: #9d8bb8; --darkgray: #d8cfe8; --dark: #f5f0fb;
+    --secondary: #5dff9a; --tertiary: #ff4fd8; --panel: rgba(255, 255, 255, 0.03);
+    --papel: #241636; --papel-borde: #3a2754; --lomo: rgba(0, 0, 0, 0.45); --sombra: 0 6px 24px rgba(0, 0, 0, 0.5);
+    --falta: #ff7fe0; --sel: rgba(93, 255, 154, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--light); color: var(--dark); line-height: 1.5;
+    font-family: "Source Sans Pro", system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  a { color: inherit; }
+  button, input, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .jp { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; }
+
+  .cabecera { border-bottom: 1px solid var(--lightgray); }
+  .cabecera .env { display: flex; align-items: center; gap: 14px; max-width: 1200px; margin: 0 auto; padding: 10px 16px; }
+  .marca { font-weight: 700; } .marca span { color: var(--secondary); }
+  .cabecera .der { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 8px;
+    border: 1px solid var(--lightgray); background: transparent; cursor: pointer; text-decoration: none; color: var(--darkgray); font-size: 0.92rem; }
+  .btn:hover { border-color: var(--secondary); color: var(--secondary); }
+  .btn.prim { border-color: var(--secondary); color: var(--secondary); font-weight: 700; }
+  .btn.peligro:hover { border-color: var(--tertiary); color: var(--tertiary); }
+  .btn[aria-pressed="true"] { background: var(--secondary); border-color: var(--secondary); color: var(--light); font-weight: 700; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .aviso { max-width: 700px; margin: 3rem auto; padding: 0 16px; text-align: center; color: var(--darkgray); }
+  .nota { font-size: 0.82rem; color: var(--gray); }
+  .error { color: var(--tertiary); }
+
+  /* ------------------------------------------------ biblioteca */
+  .biblioteca { max-width: 1100px; margin: 0 auto; padding: 18px 16px 60px; }
+  .biblioteca h1 { margin: 0.2em 0 0.1em; font-size: 1.7rem; }
+  .lema { color: var(--gray); margin: 0 0 18px; }
+  .estantes { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--lightgray); margin-bottom: 14px; }
+  .estantes button { border: none; background: none; padding: 10px 14px; cursor: pointer; color: var(--gray); border-bottom: 3px solid transparent; font-size: 1rem; }
+  .estantes button[aria-selected="true"] { color: var(--secondary); border-bottom-color: var(--secondary); font-weight: 700; }
+  .agregar { border: 1px dashed var(--lightgray); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .agregar .fila { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .agregar input[type=text], .agregar input[type=url], .agregar textarea { flex: 1 1 260px; min-height: 40px; padding: 8px 10px; border: 1px solid var(--lightgray); border-radius: 8px; background: var(--panel); }
+  .agregar textarea { min-height: 140px; width: 100%; resize: vertical; }
+  .resultados { display: flex; flex-direction: column; gap: 6px; }
+  .resultado { text-align: left; border: 1px solid var(--lightgray); border-radius: 8px; padding: 8px 10px; background: transparent; cursor: pointer; }
+  .resultado:hover { border-color: var(--secondary); }
+  .resultado b { display: block; }
+  .vista-previa { border: 1px solid var(--lightgray); border-radius: 8px; padding: 10px 12px; background: var(--panel); }
+  .estante { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .tomo { position: relative; border: 1px solid var(--papel-borde); border-left: 8px solid var(--secondary); border-radius: 4px 10px 10px 4px; background: var(--papel);
+    box-shadow: var(--sombra); padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 6px; min-height: 150px; }
+  .tomo[data-tipo="wikipedia"] { border-left-color: #6f8fb8; }
+  .tomo[data-tipo="cuaderno"] { border-left-color: var(--tertiary); }
+  .tomo .tit { font-family: "Noto Serif JP", serif; font-size: 1.2rem; font-weight: 600; line-height: 1.3; }
+  .tomo .aut { color: var(--darkgray); font-size: 0.9rem; }
+  .tomo .acc { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .tomo .acc .btn { min-height: 34px; padding: 0 10px; font-size: 0.85rem; }
+  .vacio { color: var(--gray); font-style: italic; }
+
+  /* ------------------------------------------------ lector */
+  .lector { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--lightgray); }
+  .barra .titulo { font-family: "Noto Serif JP", serif; font-weight: 600; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+  .barra .grupo { display: inline-flex; gap: 0; }
+  .barra .grupo .btn { border-radius: 0; min-height: 36px; padding: 0 10px; }
+  .barra .grupo .btn:first-child { border-radius: 8px 0 0 8px; }
+  .barra .grupo .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+  .barra > .btn { min-height: 36px; padding: 0 10px; }
+  .escena { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 8px; overflow: hidden; min-height: 0; }
+  .flecha { flex: 0 0 auto; width: 44px; height: 88px; border-radius: 10px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); font-size: 1.4rem; cursor: pointer; }
+  .flecha:hover:not(:disabled) { border-color: var(--secondary); color: var(--secondary); }
+  .flecha:disabled { opacity: 0.25; cursor: default; }
+  .pliego { display: flex; box-shadow: var(--sombra); border-radius: 6px; position: relative; }
+  .pagina { width: var(--pw); height: var(--ph); background: var(--papel); border: 1px solid var(--papel-borde); position: relative; overflow: hidden; }
+  .pliego .pagina:first-child { border-radius: 6px 0 0 6px; }
+  .pliego .pagina:last-child { border-radius: 0 6px 6px 0; }
+  .pliego.doble .pagina.izq { box-shadow: inset -18px 0 22px -18px var(--lomo); }
+  .pliego.doble .pagina.der { box-shadow: inset 18px 0 22px -18px var(--lomo); }
+  .pliego.simple .pagina { border-radius: 6px; }
+  .pagina.vacia { background: var(--papel); }
+  .texto { position: absolute; inset: var(--margen); overflow: hidden; font-family: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif;
+    font-size: var(--tam); line-height: 1.95; color: var(--dark); font-feature-settings: "palt" 0; }
+  .vertical .texto { writing-mode: vertical-rl; text-orientation: mixed; }
+  .texto p { margin: 0; }
+  .texto h3 { margin: 0; font-size: 1.15em; font-weight: 600; }
+  .vertical .texto h3 { padding: 2.5em 0 0 1.2em; }
+  .horizontal .texto h3 { text-align: center; padding: 0.6em 0 1em; }
+  .texto ruby rt { font-size: 0.48em; color: var(--darkgray); }
+  .sin-furigana .texto ruby rt { visibility: hidden; }
+  .texto img.gaiji { width: 1em; height: 1em; vertical-align: middle; }
+  .frase { cursor: pointer; border-radius: 3px; }
+  .frase:hover { background: var(--sel); }
+  .frase.activa { background: var(--sel); box-shadow: 0 0 0 2px var(--sel); }
+  .marcar .falta { text-decoration: underline wavy var(--falta); text-decoration-thickness: 1px; text-underline-offset: 0.28em; }
+  .folio { position: absolute; bottom: 8px; font-size: 0.72rem; color: var(--gray); }
+  .pagina.izq .folio { left: 14px; } .pagina.der .folio { right: 14px; }
+  .pliego.simple .folio { left: 50%; transform: translateX(-50%); }
+  .pie { text-align: center; padding: 0 0 10px; font-size: 0.82rem; color: var(--gray); }
+  #medidor { position: absolute; left: -99999px; top: 0; visibility: hidden; }
+
+  /* panel lateral: analizador o mapa */
+  .panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--light); border-left: 1px solid var(--lightgray);
+    box-shadow: -8px 0 30px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; z-index: 20; }
+  .panel .cab { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--lightgray); }
+  .panel .cab b { margin-right: auto; }
+  .panel iframe { flex: 1; width: 100%; border: 0; background: var(--light); }
+  .panel .cuerpo { flex: 1; overflow-y: auto; padding: 12px 16px 30px; }
+  .metrica { font-size: 1.05rem; margin: 4px 0 12px; }
+  .metrica b { font-size: 1.6rem; color: var(--secondary); }
+  .barra-prog { height: 8px; border-radius: 4px; background: var(--lightgray); overflow: hidden; margin: 6px 0 14px; }
+  .barra-prog > span { display: block; height: 100%; background: var(--secondary); }
+  .lista-faltan { list-style: none; padding: 0; margin: 0 0 18px; display: flex; flex-direction: column; gap: 4px; }
+  .lista-faltan li { display: flex; gap: 8px; align-items: center; border-bottom: 1px dashed var(--lightgray); padding: 4px 0; }
+  .lista-faltan .w { font-size: 1.15rem; min-width: 5em; }
+  .lista-faltan .n { color: var(--gray); font-size: 0.8rem; margin-right: auto; }
+  .lista-faltan a, .lista-faltan button { font-size: 0.8rem; min-height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; cursor: pointer; text-decoration: none; color: var(--darkgray); display: inline-flex; align-items: center; }
+  .lista-faltan a.agr { border-color: var(--secondary); color: var(--secondary); font-weight: 700; }
+  .creditos { white-space: pre-line; font-size: 0.78rem; color: var(--gray); border-top: 1px solid var(--lightgray); padding-top: 10px; margin-top: 18px; }
+
+  @media (max-width: 800px) {
+    .barra .titulo { max-width: 100%; flex-basis: 100%; }
+    .flecha { width: 34px; height: 64px; }
+    .panel { top: auto; height: 72vh; width: 100vw; border-left: 0; border-top: 1px solid var(--lightgray); border-radius: 14px 14px 0 0; }
+  }
+</style>
+</head>
+<body>
+<header class="cabecera" id="cabecera">
+  <div class="env">
+    <a class="btn" href="../">← Jardín</a>
+    <div class="marca">Kanji Garden · <span>Laboratorio</span></div>
+    <div class="der"><span class="nota" id="quien"></span><button class="btn" id="btn-tema" type="button" title="Cambiar tema" aria-label="Cambiar tema">◐</button></div>
+  </div>
+</header>
+
+<div class="aviso" id="aviso">Cargando…</div>
+
+<!-- Biblioteca -->
+<main class="biblioteca" id="biblioteca" hidden>
+  <h1 class="jp">研究室 <span style="font-weight:400;color:var(--gray);font-size:0.6em">Laboratorio de lectura</span></h1>
+  <p class="lema">Lee textos reales frase por frase: el jardín marca lo que aún no tienes y lo analiza contigo.</p>
+  <nav class="estantes" role="tablist">
+    <button type="button" role="tab" data-estante="aozora">青空文庫</button>
+    <button type="button" role="tab" data-estante="wikipedia">Wikipedia</button>
+    <button type="button" role="tab" data-estante="cuaderno">Cuadernos</button>
+  </nav>
+  <section class="agregar" data-para="aozora">
+    <div class="fila">
+      <input type="url" id="aozora-url" placeholder="https://www.aozora.gr.jp/cards/000879/card92.html" aria-label="Ficha del libro en 青空文庫">
+      <button class="btn prim" type="button" id="aozora-importar">Importar</button>
+    </div>
+    <span class="nota">Pega el enlace de la <b>ficha</b> del libro (図書カード). GitHub lo descarga y lo limpia; aparece aquí en un minuto o dos.
+      <a href="https://www.aozora.gr.jp/" target="_blank" rel="noopener">Abrir 青空文庫 ↗</a></span>
+    <span class="nota" id="aozora-estado" role="status"></span>
+  </section>
+  <section class="agregar" data-para="wikipedia">
+    <div class="fila">
+      <input type="text" id="wp-busca" lang="ja" placeholder="Busca un tema: 金魚、俳句、東京…" aria-label="Buscar en Wikipedia en japonés">
+      <button class="btn" type="button" id="wp-buscar">Buscar</button>
+      <button class="btn" type="button" id="wp-azar">🎲 Al azar</button>
+    </div>
+    <div class="resultados" id="wp-resultados"></div>
+    <div class="vista-previa" id="wp-previa" hidden></div>
+  </section>
+  <section class="agregar" data-para="cuaderno">
+    <div class="fila"><input type="text" id="cu-titulo" placeholder="Título del cuaderno" aria-label="Título"></div>
+    <textarea id="cu-texto" lang="ja" placeholder="Pega aquí el texto en japonés (una noticia, una letra, un fragmento…)" aria-label="Texto"></textarea>
+    <div class="fila"><input type="text" id="cu-fuente" placeholder="Fuente o enlace (opcional)" aria-label="Fuente"><button class="btn prim" type="button" id="cu-guardar">Guardar cuaderno</button></div>
+    <span class="nota" id="cu-estado" role="status"></span>
+  </section>
+  <div class="estante" id="estante"></div>
+</main>
+
+<!-- Lector -->
+<div class="lector" id="lector" hidden>
+  <div class="barra">
+    <button class="btn" type="button" id="volver">← Biblioteca</button>
+    <span class="titulo jp" id="l-titulo"></span>
+    <span class="grupo" role="group" aria-label="Dirección del texto">
+      <button class="btn" type="button" data-modo="v" title="Vertical (縦書き)">縦</button>
+      <button class="btn" type="button" data-modo="h" title="Horizontal (横書き)">横</button>
+    </span>
+    <span class="grupo" role="group" aria-label="Tamaño de letra">
+      <button class="btn" type="button" data-tam="-1" title="Letra más pequeña">A−</button>
+      <button class="btn" type="button" data-tam="1" title="Letra más grande">A+</button>
+    </span>
+    <button class="btn" type="button" id="b-furigana" aria-pressed="true" title="Mostrar u ocultar furigana">ふりがな</button>
+    <button class="btn" type="button" id="b-marcar" aria-pressed="true" title="Subrayar las palabras que aún no están en tu vocabulario">Marcar lo que no tengo</button>
+    <button class="btn" type="button" id="b-mapa">Mapa</button>
+    <button class="btn" type="button" id="b-txt" title="Descargar el texto como .txt">.txt</button>
+  </div>
+  <div class="escena" id="escena">
+    <button class="flecha" type="button" id="f-izq" aria-label="Página"></button>
+    <div class="pliego" id="pliego"></div>
+    <button class="flecha" type="button" id="f-der" aria-label="Página"></button>
+  </div>
+  <div class="pie" id="pie"></div>
+</div>
+<div id="medidor"></div>
+
+<aside class="panel" id="panel" hidden>
+  <div class="cab"><b id="panel-tit"></b><button class="btn" type="button" id="panel-cerrar" aria-label="Cerrar">✕</button></div>
+  <iframe id="panel-iframe" title="Analizador" hidden></iframe>
+  <div class="cuerpo" id="panel-cuerpo" hidden></div>
+</aside>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  "use strict";
+  var BASE = location.pathname.indexOf("/Kanji_Garden") === 0 ? "/Kanji_Garden" : "";
+  var SUPABASE_URL = "https://hkobulaglbllhosujlqz.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function leer(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+  function aviso(t, mal) { var a = $("aviso"); a.hidden = false; a.textContent = t; a.classList.toggle("error", !!mal); }
+
+  $("btn-tema").onclick = function () {
+    var t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t); guardar("theme", t);
+  };
+
+  // ------------------------------------------------------------------ sesión (solo admins)
+  var sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+  if (!sb) { aviso("No se pudo cargar Supabase. Revisa tu conexión.", true); return; }
+  sb.auth.getSession().then(function (r) {
+    var s = r.data && r.data.session;
+    if (!s) return aviso("Entra con tu cuenta desde el jardín (botón «Entrar» de la barra lateral) y vuelve aquí.", true);
+    $("quien").textContent = s.user.email;
+    return sb.rpc("es_admin").then(function (a) {
+      if (a.data !== true) return aviso("El Laboratorio es solo para administradoras del jardín.", true);
+      $("aviso").hidden = true;
+      iniciar();
+    });
+  });
+
+  // ------------------------------------------------------------------ biblioteca
+  var estante = leer("kg-lab-estante", "aozora"), libros = [];
+  function iniciar() {
+    $("biblioteca").hidden = false;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-estante]"), function (b) {
+      b.onclick = function () { estante = b.dataset.estante; guardar("kg-lab-estante", estante); pintarEstante(); };
+    });
+    cargarLibros().then(function () {
+      var abrir = new URLSearchParams(location.search).get("libro");
+      if (abrir) { var l = libros.filter(function (x) { return String(x.id) === abrir; })[0]; if (l) abrirLibro(l.id); }
+    });
+  }
+  function cargarLibros() {
+    return sb.from("lab_libros").select("id,fuente_url,tipo,titulo,autor,importado").order("importado", { ascending: false }).then(function (r) {
+      if (r.error) { $("estante").innerHTML = '<p class="error">No se pudo leer la biblioteca: ' + esc(r.error.message) + ". ¿Ejecutaste supabase/laboratorio.sql?</p>"; return; }
+      libros = r.data || [];
+      pintarEstante();
+    });
+  }
+  function pintarEstante() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-estante]"), function (b) {
+      var n = libros.filter(function (l) { return l.tipo === b.dataset.estante; }).length;
+      b.setAttribute("aria-selected", String(b.dataset.estante === estante));
+      b.textContent = { aozora: "青空文庫", wikipedia: "Wikipedia", cuaderno: "Cuadernos" }[b.dataset.estante] + (n ? " (" + n + ")" : "");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-para]"), function (s) { s.hidden = s.dataset.para !== estante; });
+    var lista = libros.filter(function (l) { return l.tipo === estante; });
+    $("estante").innerHTML = lista.length ? lista.map(function (l) {
+      return '<article class="tomo" data-tipo="' + esc(l.tipo) + '"><div class="tit jp">' + esc(l.titulo) + '</div><div class="aut jp">' + esc(l.autor || "") + "</div>" +
+        '<div class="nota">' + new Date(l.importado).toLocaleDateString("es") + "</div>" +
+        '<div class="acc"><button class="btn prim" type="button" data-leer="' + l.id + '">Leer</button>' +
+        '<button class="btn peligro" type="button" data-borrar="' + l.id + '">Borrar</button></div></article>';
+    }).join("") : '<p class="vacio">Este estante está vacío.</p>';
+  }
+  $("estante").onclick = function (ev) {
+    var b = ev.target.closest("[data-leer]");
+    if (b) return abrirLibro(+b.dataset.leer);
+    b = ev.target.closest("[data-borrar]");
+    if (b) {
+      var l = libros.filter(function (x) { return x.id === +b.dataset.borrar; })[0];
+      if (!l || !confirm("¿Borrar «" + l.titulo + "» de la biblioteca? Sus notas de lectura también se borran.")) return;
+      sb.from("lab_libros").delete().eq("id", l.id).then(function (r) {
+        if (r.error) alert("No se pudo borrar: " + r.error.message); else cargarLibros();
+      });
+    }
+  };
+
+  // --- 青空文庫: Supabase lanza el workflow importar_libro.yml
+  $("aozora-importar").onclick = function () {
+    var url = $("aozora-url").value.trim().replace(/^http:/, "https:"), est = $("aozora-estado");
+    if (!/^https:\/\/www\.aozora\.gr\.jp\/cards\/\d+\/card\d+\.html$/.test(url)) { est.textContent = "Pega el enlace de la ficha: https://www.aozora.gr.jp/cards/…/card….html"; est.className = "nota error"; return; }
+    $("aozora-importar").disabled = true;
+    est.className = "nota"; est.textContent = "Pidiendo la importación a GitHub…";
+    sb.rpc("importar_libro", { url: url }).then(function (r) {
+      if (r.error) throw new Error(r.error.message);
+      est.textContent = "Importando… (suele tardar un minuto o dos; puedes seguir leyendo)";
+      var t0 = Date.now();
+      (function vigilar() {
+        sb.from("lab_libros").select("id").eq("fuente_url", url).maybeSingle().then(function (x) {
+          if (x.data) { est.textContent = "✓ Listo."; $("aozora-url").value = ""; $("aozora-importar").disabled = false; cargarLibros(); return; }
+          if (Date.now() - t0 > 5 * 60 * 1000) { est.textContent = "Tarda más de lo normal. Revisa «Importar libro al Laboratorio» en GitHub Actions."; est.className = "nota error"; $("aozora-importar").disabled = false; return; }
+          setTimeout(vigilar, 8000);
+        });
+      })();
+    }).catch(function (e) { est.textContent = "No se pudo: " + e.message; est.className = "nota error"; $("aozora-importar").disabled = false; });
+  };
+
+  // --- Wikipedia en japonés (la API permite CORS con origin=*)
+  var WP = "https://ja.wikipedia.org/w/api.php?format=json&origin=*&";
+  function wp(params) { return fetch(WP + params).then(function (r) { if (!r.ok) throw new Error("Wikipedia " + r.status); return r.json(); }); }
+  $("wp-buscar").onclick = function () {
+    var q = $("wp-busca").value.trim(); if (!q) return;
+    $("wp-previa").hidden = true;
+    $("wp-resultados").innerHTML = '<span class="nota">Buscando…</span>';
+    wp("action=query&list=search&srlimit=8&srsearch=" + encodeURIComponent(q)).then(function (d) {
+      var rs = (d.query && d.query.search) || [];
+      $("wp-resultados").innerHTML = rs.length ? rs.map(function (x) {
+        return '<button type="button" class="resultado jp" data-wp="' + esc(x.title) + '"><b>' + esc(x.title) + '</b><span class="nota">' + esc(x.snippet.replace(/<[^>]+>/g, "")) + "…</span></button>";
+      }).join("") : '<span class="nota">Sin resultados.</span>';
+    }).catch(function (e) { $("wp-resultados").innerHTML = '<span class="nota error">' + esc(e.message) + "</span>"; });
+  };
+  $("wp-busca").onkeydown = function (ev) { if (ev.key === "Enter") $("wp-buscar").click(); };
+  $("wp-azar").onclick = function () {
+    $("wp-resultados").innerHTML = '<span class="nota">Eligiendo un artículo…</span>';
+    wp("action=query&list=random&rnnamespace=0&rnlimit=1").then(function (d) { $("wp-resultados").innerHTML = ""; previaWp(d.query.random[0].title); })
+      .catch(function (e) { $("wp-resultados").innerHTML = '<span class="nota error">' + esc(e.message) + "</span>"; });
+  };
+  $("wp-resultados").onclick = function (ev) { var b = ev.target.closest("[data-wp]"); if (b) previaWp(b.dataset.wp); };
+  // Texto llano del artículo → párrafos; se cortan las secciones finales (脚注, 参考文献…).
+  var FINALES = /^(脚注|注釈|注記|出典|参考文献|参考資料|関連項目|外部リンク|関連書籍|参考)$/;
+  function articuloAParrafos(t) {
+    var ps = [], fin = false;
+    t.split("\n").forEach(function (l) {
+      if (fin) return;
+      l = l.trim(); if (!l) return;
+      var h = /^(=+)\s*(.*?)\s*=+$/.exec(l);
+      if (h) { if (FINALES.test(h[2])) { fin = true; return; } ps.push({ h: h[2] }); return; }
+      ps.push({ p: [l] });
+    });
+    // Quita títulos de sección que se quedaron sin texto.
+    return ps.filter(function (p, i) { return !p.h || (ps[i + 1] && !ps[i + 1].h); });
+  }
+  function previaWp(titulo) {
+    var caja = $("wp-previa"); caja.hidden = false; caja.innerHTML = '<span class="nota">Cargando «' + esc(titulo) + "»…</span>";
+    wp("action=query&prop=extracts&explaintext=1&exsectionformat=wiki&redirects=1&titles=" + encodeURIComponent(titulo)).then(function (d) {
+      var pg = d.query.pages[Object.keys(d.query.pages)[0]];
+      var ps = articuloAParrafos(pg.extract || ""), largo = ps.reduce(function (n, p) { return n + (p.p ? p.p[0].length : 0); }, 0);
+      var primero = (ps.filter(function (p) { return p.p; })[0] || { p: [""] }).p[0];
+      caja.innerHTML = '<b class="jp" style="font-size:1.15rem">' + esc(pg.title) + '</b> <span class="nota">· ' + largo.toLocaleString("es") + " caracteres</span>" +
+        '<p class="jp">' + esc(primero.slice(0, 220)) + (primero.length > 220 ? "…" : "") + "</p>" +
+        '<div class="fila" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn prim" type="button" id="wp-guardar">Guardar en la biblioteca</button>' +
+        '<a class="btn" href="https://ja.wikipedia.org/wiki/' + encodeURIComponent(pg.title) + '" target="_blank" rel="noopener">Ver en Wikipedia ↗</a></div>';
+      $("wp-guardar").onclick = function () {
+        this.disabled = true;
+        var hoy = new Date().toISOString().slice(0, 10);
+        sb.from("lab_libros").upsert({
+          fuente_url: "https://ja.wikipedia.org/wiki/" + encodeURIComponent(pg.title), tipo: "wikipedia",
+          titulo: pg.title, autor: "ウィキペディア日本語版", contenido: { parrafos: ps },
+          creditos: "出典: ウィキペディア日本語版「" + pg.title + "」（" + hoy + " 取得）\nライセンス: CC BY-SA 4.0 — https://ja.wikipedia.org/wiki/" + encodeURIComponent(pg.title)
+        }, { onConflict: "fuente_url" }).then(function (r) {
+          if (r.error) { caja.insertAdjacentHTML("beforeend", '<p class="nota error">' + esc(r.error.message) + "</p>"); return; }
+          caja.innerHTML = '<span class="nota">✓ «' + esc(pg.title) + "» está en tu estante de Wikipedia.</span>";
+          $("wp-resultados").innerHTML = "";
+          cargarLibros();
+        });
+      };
+    }).catch(function (e) { caja.innerHTML = '<span class="nota error">' + esc(e.message) + "</span>"; });
+  }
+
+  // --- Cuadernos: texto pegado
+  $("cu-guardar").onclick = function () {
+    var titulo = $("cu-titulo").value.trim(), texto = $("cu-texto").value.trim(), est = $("cu-estado");
+    if (!titulo || !texto) { est.textContent = "Ponle título y pega el texto."; est.className = "nota error"; return; }
+    var ps = texto.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) { return { p: [l] }; });
+    var fuente = $("cu-fuente").value.trim();
+    sb.from("lab_libros").insert({ fuente_url: "cuaderno:" + Date.now(), tipo: "cuaderno", titulo: titulo, autor: "", contenido: { parrafos: ps }, creditos: fuente ? "Fuente: " + fuente : "" })
+      .then(function (r) {
+        if (r.error) { est.textContent = r.error.message; est.className = "nota error"; return; }
+        est.className = "nota"; est.textContent = "✓ Guardado.";
+        $("cu-titulo").value = $("cu-texto").value = $("cu-fuente").value = "";
+        cargarLibros();
+      });
+  };
+
+  // ------------------------------------------------------------------ libro → frases
+  // Cada párrafo se parte en frases (tras 。！？ y su comilla de cierre). Los rubíes no se parten.
+  function aFrases(contenido) {
+    var bloques = [], frases = [];
+    (contenido.parrafos || []).forEach(function (b) {
+      if (b.h) { bloques.push({ h: b.h }); return; }
+      var actual = [], lista = [];
+      function cerrar() { if (actual.length) { var f = { i: frases.length, piezas: actual }; frases.push(f); lista.push(f); actual = []; } }
+      function texto(t) { if (actual.length && typeof actual[actual.length - 1] === "string") actual[actual.length - 1] += t; else actual.push(t); }
+      (b.p || []).forEach(function (s) {
+        if (typeof s !== "string") { actual.push(s); return; }
+        var chars = Array.from(s);
+        for (var k = 0; k < chars.length; k++) {
+          texto(chars[k]);
+          if (/[。！？!?]/.test(chars[k])) {
+            while (k + 1 < chars.length && /[」』）)\]】〉》"]/.test(chars[k + 1])) texto(chars[++k]);
+            cerrar();
+          }
+        }
+      });
+      cerrar();
+      bloques.push({ frases: lista });
+    });
+    frases.forEach(function (f) {
+      f.texto = f.piezas.map(function (s) { return typeof s === "string" ? s : Array.isArray(s) ? s[0] : (s.alt ? "〓" : ""); }).join("");
+    });
+    return { bloques: bloques, frases: frases };
+  }
+
+  // ------------------------------------------------------------------ análisis: lo que tienes y lo que no
+  var DATOS = null, tokenizador = null;
+  function cargarDatos() {
+    if (!DATOS) DATOS = fetch(BASE + "/static/analizador.json").then(function (r) { return r.ok ? r.json() : { k: {}, v: {} }; }).catch(function () { return { k: {}, v: {} }; });
+    return DATOS;
+  }
+  function cargarKuromoji() {
+    if (!tokenizador) tokenizador = new Promise(function (ok, mal) {
+      var s = document.createElement("script");
+      s.src = BASE + "/static/kuromoji/kuromoji.js";
+      s.onload = function () { kuromoji.builder({ dicPath: BASE + "/static/kuromoji/dict/" }).build(function (e, t) { if (e) mal(e); else ok(t); }); };
+      s.onerror = function () { tokenizador = null; mal(new Error("no se pudo cargar kuromoji")); };
+      document.head.appendChild(s);
+    });
+    return tokenizador;
+  }
+  var RE_KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u;
+  var LEXICO = { "名詞": 1, "動詞": 1, "形容詞": 1, "副詞": 1, "連体詞": 1, "感動詞": 1 };
+  function esLexico(t) {
+    if (!LEXICO[t.pos]) return false;
+    var d = t.pos_detail_1;
+    return !(d === "非自立" || d === "数" || d === "代名詞" || d === "接尾" || d === "固有名詞" || d === "副詞可能" && t.surface_form.length === 1);
+  }
+  // Marca en cada frase las palabras que faltan y junta los totales del mapa.
+  function analizar(libro) {
+    return Promise.all([cargarKuromoji(), cargarDatos()]).then(function (r) {
+      var tk = r[0], d = r[1], V = d.v || {}, K = d.k || {};
+      var mapa = { total: 0, conocidas: 0, palabras: {}, kanji: {}, distintas: {} };
+      libro.frases.forEach(function (f) {
+        var pos = 0;
+        f.faltan = [];
+        tk.tokenize(f.texto).forEach(function (t) {
+          var s = t.surface_form, b = t.basic_form && t.basic_form !== "*" ? t.basic_form : s;
+          var ini = pos; pos += s.length;
+          if (!esLexico(t) || !/[^\s　、。！？「」『』（）・…―ー]/.test(s)) return;
+          var tengo = !!(V[s] || V[b]);
+          mapa.total++; mapa.distintas[b] = 1;
+          if (tengo) { mapa.conocidas++; return; }
+          f.faltan.push({ ini: ini, fin: pos, w: b });
+          var e = mapa.palabras[b] || (mapa.palabras[b] = { n: 0, frase: f.i });
+          e.n++;
+        });
+        Array.from(f.texto).forEach(function (c) {
+          if (RE_KANJI.test(c) && c !== "々" && !K[c]) { var e = mapa.kanji[c] || (mapa.kanji[c] = { n: 0, frase: f.i }); e.n++; }
+        });
+      });
+      libro.mapa = mapa;
+    });
+  }
+
+  // HTML de una frase: rubíes, 外字 y, si se pide, las palabras que faltan subrayadas.
+  function htmlFrase(f) {
+    var out = [], pos = 0, faltan = f.faltan || [];
+    function falta(ini, fin) { for (var k = 0; k < faltan.length; k++) if (faltan[k].ini < fin && faltan[k].fin > ini) return faltan[k]; return null; }
+    var abierta = null;
+    function abrir(m) { if (abierta === m) return; cerrar(); if (m) { out.push('<span class="falta" data-w="' + esc(m.w) + '">'); abierta = m; } }
+    function cerrar() { if (abierta) { out.push("</span>"); abierta = null; } }
+    f.piezas.forEach(function (s) {
+      if (typeof s === "string") {
+        Array.from(s).forEach(function (c) { abrir(falta(pos, pos + c.length)); out.push(esc(c)); pos += c.length; });
+      } else if (Array.isArray(s)) {
+        abrir(falta(pos, pos + s[0].length));
+        out.push("<ruby>" + esc(s[0]) + "<rt>" + esc(s[1]) + "</rt></ruby>"); pos += s[0].length;
+      } else {
+        abrir(null);
+        out.push('<img class="gaiji" src="' + esc(s.g) + '" alt="' + esc(s.alt) + '" title="' + esc(s.alt) + '">'); pos += 1;
+      }
+    });
+    cerrar();
+    return out.join("");
+  }
+
+  // ------------------------------------------------------------------ paginación
+  var L = null; // { meta, bloques, frases, mapa, paginas: [{el, primera}], pliego }
+  var modo = leer("kg-lab-modo", "v"), tam = +leer("kg-lab-tam", "19");
+  function doble() { return window.innerWidth >= 820; }
+  function medidas() {
+    var esc_ = $("escena").getBoundingClientRect();
+    var alto = Math.max(320, Math.min(esc_.height - 20, 900));
+    var ancho = doble() ? Math.min((esc_.width - 120) / 2, alto * 0.74) : Math.min(esc_.width - 90, alto * 0.74);
+    return { pw: Math.floor(ancho), ph: Math.floor(alto) };
+  }
+  function nuevaPagina(m) {
+    var pg = document.createElement("div");
+    pg.className = "pagina";
+    pg.style.setProperty("--pw", m.pw + "px"); pg.style.setProperty("--ph", m.ph + "px");
+    var tx = document.createElement("div"); tx.className = "texto";
+    pg.appendChild(tx);
+    return pg;
+  }
+  // ¿Se sale el último elemento del área de texto?
+  function desborda(tx, el) {
+    var caja = tx.getBoundingClientRect(), rs = el.getClientRects();
+    if (!rs.length) return false;
+    for (var k = 0; k < rs.length; k++) {
+      if (modo === "v" ? rs[k].left < caja.left - 0.5 : rs[k].bottom > caja.bottom + 0.5) return true;
+    }
+    return false;
+  }
+  function paginar() {
+    var m = medidas(), med = $("medidor");
+    med.className = (modo === "v" ? "vertical" : "horizontal");
+    med.style.setProperty("--tam", tam + "px");
+    med.style.setProperty("--margen", Math.round(tam * 2.2) + "px " + Math.round(tam * 1.8) + "px");
+    med.innerHTML = "";
+    var paginas = [], pg = null, tx = null;
+    function otra() { pg = nuevaPagina(m); med.appendChild(pg); tx = pg.firstChild; paginas.push({ el: pg, primera: null }); }
+    function marcar(i) { var p = paginas[paginas.length - 1]; if (p.primera == null) p.primera = i; }
+    otra();
+    L.bloques.forEach(function (b) {
+      if (b.h) {
+        var h = document.createElement("h3"); h.textContent = b.h;
+        if (tx.childNodes.length) { tx.appendChild(h); if (desborda(tx, h)) { tx.removeChild(h); otra(); tx.appendChild(h); } }
+        else tx.appendChild(h);
+        return;
+      }
+      var p = document.createElement("p"); tx.appendChild(p);
+      b.frases.forEach(function (f) {
+        var sp = document.createElement("span"); sp.className = "frase"; sp.dataset.i = f.i; sp.innerHTML = htmlFrase(f);
+        p.appendChild(sp);
+        if (!desborda(tx, sp)) { marcar(f.i); return; }
+        p.removeChild(sp);
+        if (!p.childNodes.length) tx.removeChild(p);
+        otra(); p = document.createElement("p"); p.className = "sigue"; tx.appendChild(p); p.appendChild(sp);
+        marcar(f.i);
+        if (!desborda(tx, sp)) return;
+        // Frase más larga que una página: se reparte pieza a pieza.
+        p.removeChild(sp);
+        var trozos = Array.prototype.slice.call(sp.childNodes), cont = sp.cloneNode(false);
+        p.appendChild(cont);
+        trozos.forEach(function (n) {
+          var partes = n.nodeType === 3 ? Array.from(n.textContent).map(function (c) { return document.createTextNode(c); }) : [n];
+          partes.forEach(function (x) {
+            cont.appendChild(x);
+            if (desborda(tx, cont)) { cont.removeChild(x); otra(); p = document.createElement("p"); p.className = "sigue"; tx.appendChild(p); cont = sp.cloneNode(false); p.appendChild(cont); cont.appendChild(x); marcar(f.i); }
+          });
+        });
+      });
+    });
+    paginas.forEach(function (p, k) {
+      var fo = document.createElement("span"); fo.className = "folio"; fo.textContent = k + 1; p.el.appendChild(fo);
+      if (p.primera == null) p.primera = k ? paginas[k - 1].primera : 0;
+    });
+    L.paginas = paginas; L.m = m;
+  }
+  function paginaDeFrase(i) {
+    var k = 0;
+    for (var j = 0; j < L.paginas.length; j++) if (L.paginas[j].primera <= i) k = j;
+    return k;
+  }
+
+  // ------------------------------------------------------------------ mostrar el pliego
+  var actual = 0; // índice de la primera página visible
+  function porPliego() { return doble() ? 2 : 1; }
+  function mostrar() {
+    var pl = $("pliego"), n = porPliego(), ps = L.paginas;
+    actual = Math.max(0, Math.min(actual - (actual % n), ps.length - 1));
+    pl.innerHTML = ""; pl.className = "pliego " + (n === 2 ? "doble" : "simple");
+    var lect = $("lector");
+    lect.classList.toggle("vertical", modo === "v"); lect.classList.toggle("horizontal", modo === "h");
+    var vis = [];
+    for (var k = 0; k < n; k++) vis.push(ps[actual + k] ? ps[actual + k].el : null);
+    // Vertical: el libro se abre hacia la izquierda → la primera página va a la derecha.
+    if (modo === "v") vis.reverse();
+    vis.forEach(function (el, k) {
+      if (!el) { el = nuevaPagina(L.m); el.classList.add("vacia"); }
+      el.classList.remove("izq", "der");
+      if (n === 2) el.classList.add(k === 0 ? "izq" : "der");
+      el.style.setProperty("--tam", tam + "px");
+      el.style.setProperty("--margen", Math.round(tam * 2.2) + "px " + Math.round(tam * 1.8) + "px");
+      pl.appendChild(el);
+    });
+    var hayAntes = actual > 0, hayDespues = actual + n < ps.length;
+    // Vertical: «siguiente» a la izquierda.
+    $("f-izq").disabled = modo === "v" ? !hayDespues : !hayAntes;
+    $("f-der").disabled = modo === "v" ? !hayAntes : !hayDespues;
+    $("f-izq").textContent = "‹"; $("f-der").textContent = "›";
+    $("f-izq").setAttribute("aria-label", modo === "v" ? "Página siguiente" : "Página anterior");
+    $("f-der").setAttribute("aria-label", modo === "v" ? "Página anterior" : "Página siguiente");
+    var ult = Math.min(actual + n, ps.length);
+    $("pie").textContent = "Página " + (actual + 1) + (ult > actual + 1 ? "–" + ult : "") + " de " + ps.length + " · " +
+      (modo === "v" ? "縦書き: se lee de derecha a izquierda" : "横書き: se lee de izquierda a derecha");
+    guardar("kg-lab-pos-" + L.meta.id, String(ps[actual] ? ps[actual].primera : 0));
+    if (L.activa != null) Array.prototype.forEach.call(document.querySelectorAll('.pliego .frase[data-i="' + L.activa + '"]'), function (e) { e.classList.add("activa"); });
+  }
+  function avanzar(d) { var n = porPliego(), k = actual + d * n; if (k < 0 || k >= L.paginas.length) return; actual = k; mostrar(); }
+  $("f-izq").onclick = function () { avanzar(modo === "v" ? 1 : -1); };
+  $("f-der").onclick = function () { avanzar(modo === "v" ? -1 : 1); };
+  document.addEventListener("keydown", function (ev) {
+    if ($("lector").hidden || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (ev.key === "Escape") return cerrarPanel();
+    if (ev.key === "ArrowLeft") avanzar(modo === "v" ? 1 : -1);
+    if (ev.key === "ArrowRight") avanzar(modo === "v" ? -1 : 1);
+  });
+  var x0 = null;
+  $("escena").addEventListener("touchstart", function (ev) { x0 = ev.touches[0].clientX; }, { passive: true });
+  $("escena").addEventListener("touchend", function (ev) {
+    if (x0 == null) return;
+    var dx = ev.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) < 50) return;
+    // Vertical: deslizar hacia la derecha avanza (se «trae» la página de la izquierda).
+    avanzar((dx > 0) === (modo === "v") ? 1 : -1);
+  });
+
+  function repaginar() {
+    if (!L) return;
+    var frase = L.paginas && L.paginas[actual] ? L.paginas[actual].primera : 0;
+    paginar(); actual = paginaDeFrase(frase); mostrar();
+  }
+  var tRes = 0;
+  window.addEventListener("resize", function () { clearTimeout(tRes); tRes = setTimeout(repaginar, 250); });
+
+  // ------------------------------------------------------------------ abrir un libro
+  function abrirLibro(id) {
+    $("biblioteca").hidden = true; $("cabecera").hidden = true; $("lector").hidden = false;
+    $("pliego").innerHTML = ""; $("pie").textContent = "Abriendo el libro…";
+    history.replaceState(null, "", location.pathname + "?libro=" + id);
+    sb.from("lab_libros").select("*").eq("id", id).single().then(function (r) {
+      if (r.error) { $("pie").textContent = "No se pudo abrir: " + r.error.message; return; }
+      var meta = r.data, lib = aFrases(meta.contenido || {});
+      L = { meta: meta, bloques: lib.bloques, frases: lib.frases };
+      $("l-titulo").textContent = meta.titulo + (meta.autor ? " · " + meta.autor : "");
+      document.title = meta.titulo + " · Laboratorio · Kanji Garden";
+      pintarControles();
+      paginar();
+      actual = paginaDeFrase(+leer("kg-lab-pos-" + id, "0"));
+      mostrar();
+      $("pie").textContent += " · analizando…";
+      analizar(L).then(function () { repaginar(); }, function (e) { $("pie").textContent += " (sin análisis: " + e.message + ")"; });
+    });
+  }
+  $("volver").onclick = function () {
+    cerrarPanel(); L = null;
+    $("lector").hidden = true; $("cabecera").hidden = false; $("biblioteca").hidden = false;
+    history.replaceState(null, "", location.pathname); document.title = "Laboratorio · Kanji Garden";
+  };
+  function pintarControles() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-modo]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.modo === modo)); });
+    $("lector").classList.toggle("marcar", leer("kg-lab-marcar", "1") === "1");
+    $("b-marcar").setAttribute("aria-pressed", String(leer("kg-lab-marcar", "1") === "1"));
+    $("lector").classList.toggle("sin-furigana", leer("kg-lab-furigana", "1") !== "1");
+    $("b-furigana").setAttribute("aria-pressed", String(leer("kg-lab-furigana", "1") === "1"));
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-modo]"), function (b) {
+    b.onclick = function () { if (modo === b.dataset.modo) return; modo = b.dataset.modo; guardar("kg-lab-modo", modo); pintarControles(); repaginar(); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tam]"), function (b) {
+    b.onclick = function () { tam = Math.max(14, Math.min(30, tam + 2 * +b.dataset.tam)); guardar("kg-lab-tam", String(tam)); repaginar(); };
+  });
+  $("b-marcar").onclick = function () { guardar("kg-lab-marcar", leer("kg-lab-marcar", "1") === "1" ? "0" : "1"); pintarControles(); };
+  $("b-furigana").onclick = function () { guardar("kg-lab-furigana", leer("kg-lab-furigana", "1") === "1" ? "0" : "1"); pintarControles(); };
+  $("b-txt").onclick = function () {
+    if (!L) return;
+    var t = L.meta.titulo + "\n" + (L.meta.autor || "") + "\n\n" + L.bloques.map(function (b) {
+      return b.h ? "\n" + b.h + "\n" : b.frases.map(function (f) { return f.texto; }).join("");
+    }).join("\n") + "\n\n" + (L.meta.creditos || "") + "\n";
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([t], { type: "text/plain;charset=utf-8" }));
+    a.download = L.meta.titulo.replace(/[\\/:*?"<>|]/g, "_") + ".txt";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  // ------------------------------------------------------------------ panel: analizador y mapa
+  function abrirPanel(titulo) { $("panel").hidden = false; $("panel-tit").textContent = titulo; }
+  function cerrarPanel() {
+    $("panel").hidden = true; $("panel-iframe").src = "about:blank";
+    if (L) { L.activa = null; Array.prototype.forEach.call(document.querySelectorAll(".frase.activa"), function (e) { e.classList.remove("activa"); }); }
+  }
+  $("panel-cerrar").onclick = cerrarPanel;
+  function analizarFrase(i) {
+    var f = L.frases[i]; if (!f) return;
+    L.activa = i;
+    Array.prototype.forEach.call(document.querySelectorAll(".frase.activa"), function (e) { e.classList.remove("activa"); });
+    Array.prototype.forEach.call(document.querySelectorAll('.pliego .frase[data-i="' + i + '"]'), function (e) { e.classList.add("activa"); });
+    abrirPanel("Frase " + (i + 1) + " de " + L.frases.length);
+    $("panel-cuerpo").hidden = true; $("panel-iframe").hidden = false;
+    $("panel-iframe").src = BASE + "/analizador/?incrustado=1&t=" + encodeURIComponent(f.texto.trim().slice(0, 300));
+  }
+  $("pliego").onclick = function (ev) { var f = ev.target.closest(".frase"); if (f) analizarFrase(+f.dataset.i); };
+  function irAFrase(i) { actual = paginaDeFrase(i); mostrar(); analizarFrase(i); }
+
+  $("b-mapa").onclick = function () {
+    if (!L) return;
+    abrirPanel("Mapa de «" + L.meta.titulo + "»");
+    $("panel-iframe").hidden = true; var c = $("panel-cuerpo"); c.hidden = false;
+    if (!L.mapa) { c.innerHTML = '<p class="nota">Analizando el texto… (la primera vez se descarga el diccionario de kuromoji)</p>'; analizar(L).then(function () { repaginar(); $("b-mapa").click(); }); return; }
+    var m = L.mapa, pct = m.total ? Math.round(100 * m.conocidas / m.total) : 0;
+    var palabras = Object.keys(m.palabras).map(function (w) { return [w, m.palabras[w]]; }).sort(function (a, b) { return b[1].n - a[1].n || a[1].frase - b[1].frase; });
+    var kanji = Object.keys(m.kanji).map(function (k) { return [k, m.kanji[k]]; }).sort(function (a, b) { return b[1].n - a[1].n; });
+    c.innerHTML =
+      '<p class="metrica">Conoces <b>' + pct + " %</b> de las palabras del texto</p>" +
+      '<div class="barra-prog"><span style="width:' + pct + '%"></span></div>' +
+      '<p class="nota">' + m.conocidas + " de " + m.total + " apariciones · " + Object.keys(m.distintas).length + " palabras distintas · " + L.frases.length + " frases. " +
+      "Lo que agregues al jardín se contará aquí después de la siguiente compilación.</p>" +
+      "<h3>Palabras que faltan (" + palabras.length + ")</h3>" +
+      '<ul class="lista-faltan">' + palabras.map(function (x) {
+        return '<li><span class="w jp">' + esc(x[0]) + '</span><span class="n">×' + x[1].n + '</span><button type="button" data-ir="' + x[1].frase + '">Ver frase</button>' +
+          '<a class="agr" href="' + BASE + "/editor/?vocab=" + encodeURIComponent(x[0]) + '" target="_blank" rel="noopener">+ Agregar</a></li>';
+      }).join("") + "</ul>" +
+      "<h3>Kanji que faltan (" + kanji.length + ")</h3>" +
+      '<ul class="lista-faltan">' + kanji.map(function (x) {
+        return '<li><span class="w jp">' + esc(x[0]) + '</span><span class="n">×' + x[1].n + '</span><button type="button" data-ir="' + x[1].frase + '">Ver frase</button>' +
+          '<a class="agr" href="' + BASE + "/editor/?kanji=" + encodeURIComponent(x[0]) + '" target="_blank" rel="noopener">+ Agregar kanji</a></li>';
+      }).join("") + "</ul>" +
+      (L.meta.creditos ? '<div class="creditos jp">' + esc(L.meta.creditos) + "</div>" : "");
+  };
+  $("panel-cuerpo").onclick = function (ev) { var b = ev.target.closest("[data-ir]"); if (b) irAFrase(+b.dataset.ir); };
+})();
+</script>
+</body>
+</html>
