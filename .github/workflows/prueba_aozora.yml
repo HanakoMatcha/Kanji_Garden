@@ -1,0 +1,18 @@
+name: prueba aozora
+on: { push: { paths: [".github/workflows/prueba_aozora.yml"] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -s https://www.aozora.gr.jp/cards/000879/card92.html -o card.html -w "card aozora: %{http_code}\n"
+          iconv -f SHIFT_JIS -t UTF-8 card.html 2>/dev/null | grep -oE '(\./)?files/[^"]+|<title>[^<]+' | sort -u
+          curl -sI https://www.aozora.gr.jp/cards/000879/card92.html | grep -i "access-control" || echo "aozora: sin CORS"
+          for u in aozorabunko/aozorabunko/master/cards/000879/card92.html aozorabunko/aozorabunko/master/index_pages/person879.html; do echo "$(curl -s -o /dev/null -w '%{http_code}' https://raw.githubusercontent.com/$u) $u"; done
+          gh api repos/aozorabunko/aozorabunko --jq '.default_branch,.size' || true
+          for f in $(iconv -f SHIFT_JIS -t UTF-8 card.html 2>/dev/null | grep -oE 'files/[^"]+\.html' | sort -u); do
+            echo "$(curl -s -o /dev/null -w '%{http_code}' https://raw.githubusercontent.com/aozorabunko/aozorabunko/master/cards/000879/$f) raw $f"
+            curl -s https://www.aozora.gr.jp/cards/000879/$f | iconv -f SHIFT_JIS -t UTF-8 | grep -oE 'class="[a-z_]+"' | sort | uniq -c
+            curl -s https://www.aozora.gr.jp/cards/000879/$f | iconv -f SHIFT_JIS -t UTF-8 | sed -n '/main_text/,+6p' | head -8
+          done
+        env: { GH_TOKEN: "${{ github.token }}" }
