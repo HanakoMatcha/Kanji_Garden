@@ -1,0 +1,21 @@
+name: Importar libro al Laboratorio
+# Lo lanza el botón «Importar» del Laboratorio (función importar_libro de supabase/laboratorio.sql)
+# o a mano desde Actions. Descarga el libro de 青空文庫, lo limpia y lo guarda en lab_libros.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Ficha del libro en 青空文庫 (https://www.aozora.gr.jp/cards/000879/card92.html)"
+        required: true
+concurrency: { group: importar-libro, cancel-in-progress: false }
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts }
+      - name: Importar
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          URL_LIBRO: ${{ inputs.url }}
+        run: python3 scripts/importar_aozora.py "$URL_LIBRO"

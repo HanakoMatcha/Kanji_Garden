@@ -1,17 +1,11 @@
 name: prueba aozora
-on: { push: { paths: [".github/workflows/prueba_aozora.yml"] } }
+on: { push: { paths: [".github/workflows/prueba_aozora.yml", "scripts/importar_aozora.py"] } }
 jobs:
   p:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          curl -s https://www.aozora.gr.jp/cards/000879/card92.html -o card.html
-          file card.html; grep -oiE 'charset=[^"]+' card.html | head -2
-          (iconv -f SHIFT_JIS -t UTF-8 card.html 2>/dev/null || cat card.html) > c.html
-          grep -oE 'href="[^"]*files/[^"]+"' c.html | sort -u
-          f=$(grep -oE 'files/[^"]+\.html' c.html | head -1); echo "XHTML: $f"
-          curl -s https://www.aozora.gr.jp/cards/000879/$f -o t.html; file t.html
-          (iconv -f SHIFT_JIS -t UTF-8 t.html 2>/dev/null || cat t.html) > u.html
-          grep -oE 'class="[a-z_0-9]+"' u.html | sort | uniq -c
-          python3 -c "
-          import re;h=open('u.html').read();i=h.find('main_text');print(re.sub(r'\s+',' ',h[i:i+900]));j=h.find('bibliographical');print(re.sub(r'\s+',' ',h[j:j+700]))"
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts }
+      - run: python3 scripts/importar_aozora.py https://www.aozora.gr.jp/cards/000879/card92.html --seco && python3 -c "import json;d=json.load(open('libro.json'));print(d['creditos'][:200]);print(d['contenido']['parrafos'][:4])"
+      - uses: actions/upload-artifact@v4
+        with: { name: libro, path: libro.json }
