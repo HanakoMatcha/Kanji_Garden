@@ -5,19 +5,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
-          curl -sL -A "$UA" "https://kotobank.jp/word/%E6%A9%9F%E5%AB%8C" -o w.html -w "word: %{http_code} %{url_effective}\n"
-          curl -sL -A "$UA" "https://kotobank.jp/search?q=%E3%81%94%E6%A9%9F%E5%AB%8C" -o s.html -w "search: %{http_code} %{url_effective}\n"
-          curl -sL -A "$UA" "https://kotobank.jp/word/%E6%9C%A8%E6%BC%8F%E3%82%8C%E6%97%A5" -o k.html -w "word2: %{http_code} %{url_effective}\n"
-          wc -c w.html s.html k.html
-          echo "== clases en word"; grep -oE 'class="[^"]+"' w.html | sort | uniq -c | sort -rn | head -40
-          echo "== estructura word"; python3 - <<'PY'
-          import re
-          h=open('w.html',encoding='utf-8').read()
-          for m in re.finditer(r'<(article|section|div|h2|h3|h1)[^>]*class="([^"]*(dictionary|description|ex|title|cXX)[^"]*)"[^>]*>', h):
-              print(m.start(), m.group(0)[:150])
-          i=h.find('<article'); print('--- article snippet:'); print(re.sub(r'\s+',' ',h[i:i+2500]))
-          s=open('s.html',encoding='utf-8').read()
-          print('--- search links:'); print(re.findall(r'href="(/word/[^"]+)"', s)[:10])
-          i=s.find('<section'); print(re.sub(r'\s+',' ',s[i:i+1200]))
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, json, re
+          def get(u):
+              r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "KanjiGardenTest/1.0", "Origin": "https://hanakomatcha.github.io"}), timeout=20)
+              return r.headers.get("access-control-allow-origin"), json.loads(r.read())
+          for w in ["機嫌", "ご機嫌", "木漏れ日", "昼寝", "食べる", "見当", "吾輩", "つかぬ", "懐かしい", "微睡む"]:
+              q = urllib.parse.quote(w)
+              try:
+                  cors, d = get(f"https://ja.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&origin=*&titles={q}")
+                  pg = list(d["query"]["pages"].values())[0]
+                  t = pg.get("extract", "")
+                  i = t.find("日本語"); frag = re.sub(r"\s+", " ", t[i:i+160]) if i >= 0 else ""
+                  print(f"WIKT {w}: cors={cors} len={len(t)} | {frag}")
+              except Exception as e: print("WIKT", w, "error", e)
+              try:
+                  cors, d = get(f"https://ja.wikipedia.org/api/rest_v1/page/summary/{q}")
+                  print(f"  WP {w}: cors={cors} | {d.get('extract','')[:100]}")
+              except Exception as e: print("  WP", w, "error", e)
           PY
