@@ -133,6 +133,12 @@
   .etq { font-size: 0.7rem; border: 1px solid var(--lightgray); border-radius: 6px; padding: 0 5px; color: var(--gray); white-space: nowrap; }
 
   /* Solo admin: buscar en internet las palabras que no están en el jardín */
+  .trad-frase { display: none; margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--lightgray); border-radius: 10px; font-size: 0.95rem; gap: 8px; flex-wrap: wrap; align-items: center; }
+  body.kg-admin .trad-frase:not(:empty) { display: flex; }
+  .trad-frase .et { font-size: 0.75rem; font-weight: 700; color: var(--secondary); }
+  .trad-frase .trad { color: var(--dark); font-weight: 600; flex: 1 1 260px; }
+  .trad-frase a, .trad-frase button { font: inherit; font-size: 0.8rem; min-height: 30px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; text-decoration: none; }
+  .trad-frase .nota { font-size: 0.8rem; color: var(--gray); }
   .tarjeta li.web { display: none; }
   body.kg-admin .tarjeta li.web { display: flex; }
   .web .desc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -177,6 +183,7 @@
   <section id="resultado" hidden>
     <h2>Frase</h2>
     <div class="bloques jp" id="bloques"></div>
+    <div class="trad-frase" id="trad-frase"></div>
 
     <h2>Desglose</h2>
     <div class="barra-grafico">
@@ -800,6 +807,7 @@
     if (!tokenizador) { estado("Cargando el diccionario japonés…"); return; }
     try {
       pintar(analizar(frase));
+      traducirFrase();
       document.title = frase + " · Analizador · Kanji Garden";
       estado("");
     } catch (err) {
@@ -830,7 +838,7 @@
       var sb = window.supabase.createClient("https://hkobulaglbllhosujlqz.supabase.co", "sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9");
       sb.auth.getSession().then(function (r) {
         if (!r.data || !r.data.session) return;
-        return sb.rpc("es_admin").then(function (a) { if (a.data === true) document.body.classList.add("kg-admin"); });
+        return sb.rpc("es_admin").then(function (a) { if (a.data === true) { document.body.classList.add("kg-admin"); traducirFrase(); } });
       });
     };
     document.head.appendChild(s);
@@ -845,6 +853,34 @@
         return t;
       });
   }
+  function botonCopiar(b, t) {
+    b.addEventListener("click", function () {
+      navigator.clipboard.writeText(t).then(function () { b.textContent = "✓ Copiado"; setTimeout(function () { b.textContent = "Copiar"; }, 1500); },
+        function () { b.textContent = "No se pudo copiar"; });
+    });
+  }
+  // Traducción de la frase entera (solo admin): una petición por frase analizada.
+  var fraseTraducida = "";
+  function traducirFrase() {
+    var caja = $("trad-frase");
+    if (!document.body.classList.contains("kg-admin") || !ultimo) return;
+    var f = ultimo.frase;
+    if (f === fraseTraducida) return;
+    fraseTraducida = f;
+    var gt = '<a href="https://translate.google.com/?sl=ja&tl=en&op=translate&text=' + encodeURIComponent(f) + '" target="_blank" rel="noopener">Google Translate ↗</a>';
+    if (navigator.onLine === false) { caja.innerHTML = '<span class="nota">Sin conexión: la traducción necesita internet.</span>'; fraseTraducida = ""; return; }
+    caja.innerHTML = '<span class="et">EN</span><span class="nota">Traduciendo…</span>';
+    traducirEn(f).then(function (t) {
+      if (fraseTraducida !== f) return;
+      caja.innerHTML = '<span class="et">EN</span><span class="trad"></span><button type="button">Copiar</button>' + gt;
+      caja.querySelector(".trad").textContent = t;
+      botonCopiar(caja.querySelector("button"), t);
+    }).catch(function (e) {
+      if (fraseTraducida !== f) return;
+      fraseTraducida = "";
+      caja.innerHTML = '<span class="nota">No se pudo traducir (' + esc(e.message) + ").</span>" + gt;
+    });
+  }
   function abrirWeb(li) {
     var q = li.dataset.web, u = encodeURIComponent(q), caja = li.querySelector(".desc");
     var enl = function (h, t) { return '<a href="' + esc(h) + '" target="_blank" rel="noopener">' + esc(t) + " ↗</a>"; };
@@ -858,11 +894,7 @@
       var tr = caja.querySelector("[data-trad]");
       tr.className = "";
       tr.innerHTML = 'EN: <span class="trad">' + esc(t) + '</span> <button type="button" data-copiar>Copiar</button>';
-      tr.querySelector("[data-copiar]").addEventListener("click", function (ev) {
-        var b = ev.currentTarget;
-        navigator.clipboard.writeText(t).then(function () { b.textContent = "✓ Copiado"; setTimeout(function () { b.textContent = "Copiar"; }, 1500); },
-          function () { b.textContent = "No se pudo copiar"; });
-      });
+      botonCopiar(tr.querySelector("[data-copiar]"), t);
     }).catch(function (e) {
       caja.querySelector("[data-trad]").textContent = "No se pudo traducir (" + e.message + "). Usa el enlace de Google Translate.";
     });
