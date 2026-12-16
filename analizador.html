@@ -132,6 +132,15 @@
   .tarjeta a.enlace:hover { border-bottom-style: solid; }
   .etq { font-size: 0.7rem; border: 1px solid var(--lightgray); border-radius: 6px; padding: 0 5px; color: var(--gray); white-space: nowrap; }
 
+  /* Solo admin: buscar en internet las palabras que no están en el jardín */
+  .tarjeta li.web { display: none; }
+  body.kg-admin .tarjeta li.web { display: flex; }
+  .web .desc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .web a, .web button { font: inherit; font-size: 0.8rem; min-height: 30px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; text-decoration: none; }
+  .web a:hover, .web button:hover { border-color: var(--secondary); color: var(--secondary); }
+  .web .agregar { border-color: var(--secondary); color: var(--secondary); font-weight: 700; }
+  .web .trad { color: var(--dark); font-weight: 600; }
+  .web .nota { font-size: 0.78rem; color: var(--gray); }
   .aviso { font-size: 0.8rem; color: var(--gray); margin: 2rem 0 3rem; border-top: 1px solid var(--lightgray); padding-top: 12px; }
   [hidden] { display: none !important; }
   @media (max-width: 600px) {
@@ -537,6 +546,14 @@
     }
     return null;
   }
+  // Palabra (en forma de diccionario) que se buscaría en internet si no está en el jardín.
+  function palabraGrupo(g) {
+    var lex = g.toks.filter(function (t) { return P(t) !== "助詞" && P(t) !== "助動詞" && P(t) !== "記号" && D(t) !== "非自立"; });
+    if (!lex.length) return "";
+    var p = lex.length === 1 ? B(lex[0]) : lex.slice(0, -1).map(S).join("") + B(lex[lex.length - 1]);
+    if (/^(する|いる|ある|なる|できる|こと|もの)$/.test(p)) return "";
+    return /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(p) ? p : "";
+  }
   function significadoComp(c) { return DATOS.c[c] || (DATOS.k[c] && DATOS.k[c][0]) || ""; }
 
   // ------------------------------------------------------------------ análisis → árbol
@@ -714,6 +731,8 @@
       if (g.punt) return "";
       var sup = g.toks.map(S).join(""), lineas = [];
       var voc = vocabGrupo(g);
+      var web = !voc && g.tipo.id !== "part" ? palabraGrupo(g) : "";
+      if (web) lineas.push('<li class="web" data-web="' + esc(web) + '"><span class="pieza">🌐</span><span class="desc"><span class="nota">«<span class="jp">' + esc(web) + '</span>» no está en el jardín</span><button type="button" data-buscar-web>Buscar en internet</button></span></li>');
       if (voc) lineas.push('<li><span class="pieza">語</span><span class="desc"><a class="enlace" href="' + esc(url.vocab(voc.palabra)) + '">' + esc(voc.palabra) + "</a>" + (voc.d[0] ? " (" + esc(voc.d[0]) + ")" : "") + (voc.d[1] ? " · " + esc(voc.d[1]) : "") + "</span></li>");
       if (g.tipo.id === "part" && !g.cita) {
         var gp = buscarGramatica([sup]);
@@ -798,6 +817,60 @@
     $("entrada").blur();
   });
   window.addEventListener("popstate", function () { ejecutar(fraseDeUrl()); });
+  // ------------------------------------------------------------------ solo admin: buscar fuera
+  // Si hay sesión guardada (la misma del jardín), se pregunta a Supabase si es admin.
+  // Solo entonces se ven las líneas 🌐 de las tarjetas (CSS: body.kg-admin .web).
+  (function () {
+    var hay = false;
+    try { for (var i = 0; i < localStorage.length; i++) if (/^sb-.*-auth-token$/.test(localStorage.key(i))) hay = true; } catch (e) {}
+    if (!hay || navigator.onLine === false) return;
+    var s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js";
+    s.onload = function () {
+      var sb = window.supabase.createClient("https://hkobulaglbllhosujlqz.supabase.co", "sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9");
+      sb.auth.getSession().then(function (r) {
+        if (!r.data || !r.data.session) return;
+        return sb.rpc("es_admin").then(function (a) { if (a.data === true) document.body.classList.add("kg-admin"); });
+      });
+    };
+    document.head.appendChild(s);
+  })();
+
+  function traducirEn(q) {
+    return fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=en&dt=t&q=" + encodeURIComponent(q))
+      .then(function (r) { if (!r.ok) throw new Error("Google respondió " + r.status); return r.json(); })
+      .then(function (d) {
+        var t = ((d && d[0]) || []).map(function (p) { return p[0] || ""; }).join("").trim();
+        if (!t) throw new Error("sin traducción");
+        return t;
+      });
+  }
+  function abrirWeb(li) {
+    var q = li.dataset.web, u = encodeURIComponent(q), caja = li.querySelector(".desc");
+    var enl = function (h, t) { return '<a href="' + esc(h) + '" target="_blank" rel="noopener">' + esc(t) + " ↗</a>"; };
+    caja.innerHTML = '<span class="jp">' + esc(q) + "</span>" +
+      enl("https://jisho.org/search/" + u, "Jisho") + enl("https://kotobank.jp/search?q=" + u, "コトバンク") +
+      enl("https://translate.google.com/?sl=ja&tl=en&op=translate&text=" + u, "Google Translate") +
+      '<a class="agregar" href="' + BASE + "/editor/?vocab=" + u + '" target="_blank" rel="noopener">+ Agregar al vocabulario</a>' +
+      '<span data-trad class="nota">' + (navigator.onLine === false ? "Sin conexión: la traducción necesita internet." : "Traduciendo al inglés…") + "</span>";
+    if (navigator.onLine === false) return;
+    traducirEn(q).then(function (t) {
+      var tr = caja.querySelector("[data-trad]");
+      tr.className = "";
+      tr.innerHTML = 'EN: <span class="trad">' + esc(t) + '</span> <button type="button" data-copiar>Copiar</button>';
+      tr.querySelector("[data-copiar]").addEventListener("click", function (ev) {
+        var b = ev.currentTarget;
+        navigator.clipboard.writeText(t).then(function () { b.textContent = "✓ Copiado"; setTimeout(function () { b.textContent = "Copiar"; }, 1500); },
+          function () { b.textContent = "No se pudo copiar"; });
+      });
+    }).catch(function (e) {
+      caja.querySelector("[data-trad]").textContent = "No se pudo traducir (" + e.message + "). Usa el enlace de Google Translate.";
+    });
+  }
+  $("detalle").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-buscar-web]"); if (b) abrirWeb(b.closest(".web"));
+  });
+
   $("bloques").addEventListener("click", function (ev) {
     var b = ev.target.closest(".bloque[data-g]"); if (b) enfocar(b.getAttribute("data-g"));
   });
