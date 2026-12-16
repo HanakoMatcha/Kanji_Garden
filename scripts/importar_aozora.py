@@ -200,6 +200,7 @@ def importar(card_url):
     return {
         "fuente_url": card_url,
         "tipo": "aozora",
+        "compartido": True,
         "titulo": lector.titulo.strip() or "(sin título)",
         "autor": lector.autor.strip(),
         "contenido": {"parrafos": lector.parrafos, "fuente": url_libro},

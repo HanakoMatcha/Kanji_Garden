@@ -19,6 +19,7 @@
   var sb = null;
   var usuario = null;
   var esAdmin = false;
+  var tieneLab = false; // nivel «laboratorio» (o admin): ver supabase/laboratorio.sql
   var turno = 0; // invalida pintados viejos si se navega a mitad de una petición
 
   // ------------------------------------------------------------- utilidades
@@ -60,8 +61,11 @@
     usuario = sesion ? sesion.user : null;
     // El buscador (buscador_quartz.js) escucha "kg-admin" para mostrar sus herramientas de admin.
     function avisar() { window.__kgAdmin = esAdmin; document.dispatchEvent(new Event("kg-admin")); }
-    if (!usuario) { esAdmin = false; avisar(); return Promise.resolve(); }
-    return sb.rpc("es_admin").then(function (r) { esAdmin = r.data === true; avisar(); });
+    if (!usuario) { esAdmin = tieneLab = false; avisar(); return Promise.resolve(); }
+    return sb.rpc("mi_nivel").then(function (r) {
+      if (r.error) return sb.rpc("es_admin").then(function (x) { return x.data === true ? "admin" : "publico"; });
+      return r.data;
+    }).then(function (n) { esAdmin = n === "admin"; tieneLab = esAdmin || n === "laboratorio"; avisar(); });
   }
 
   // ------------------------------------------------------------- caja lateral
@@ -86,7 +90,7 @@
     caja.appendChild(el("div", { class: "kg-cuenta-botones" }, [
       el("button", { type: "button", class: "kg-btn", texto: "Mis notas", onclick: abrirMisNotas }),
       esAdmin ? el("a", { class: "kg-btn", href: BASE + "/editor/", "data-router-ignore": "", texto: "Editor" }) : null,
-      esAdmin ? el("a", { class: "kg-btn", href: BASE + "/laboratorio/", "data-router-ignore": "", texto: "Laboratorio" }) : null,
+      tieneLab ? el("a", { class: "kg-btn", href: BASE + "/laboratorio/", "data-router-ignore": "", texto: "Laboratorio" }) : null,
       el("button", { type: "button", class: "kg-btn kg-btn-sec", texto: "Salir", onclick: function () { sb.auth.signOut(); } })
     ]));
   }
@@ -324,6 +328,8 @@
         return;
       }
 
+      panel.appendChild(miAvance(slug, mio));
+
       var actual = res[1].data || { texto: "", publica: false };
       var area = el("textarea", { rows: "4", placeholder: "Mnemotecnia, dudas, frases de ejemplo…" });
       area.value = actual.texto;
@@ -371,6 +377,44 @@
       }
       panel.appendChild(sugerir);
     });
+  }
+
+  // ------------------------------------------------------------- mi avance (cualquier cuenta)
+  // Tabla progreso (supabase/laboratorio.sql): clave v:palabra, k:kanji o g:slug; sin fila = nuevo.
+  // El Laboratorio usa las mismas claves para marcar en los libros lo que aún no sabes.
+  function claveAvance(slug) {
+    var m = /^(vocab|kanji|gramatica)\/(.+)$/.exec(slug);
+    return m ? { vocab: "v:", kanji: "k:", gramatica: "g:" }[m[1]] + m[2] : null;
+  }
+  function miAvance(slug, mio) {
+    var clave = claveAvance(slug);
+    var caja = el("div", { class: "kg-avance" });
+    if (!clave) return caja;
+    var estado = 0, ocupado = false;
+    var nota = el("span", { class: "kg-estado" });
+    var botones = [[0, "🌱 Nuevo"], [1, "🌿 Aprendiendo"], [2, "🌸 Lo sé"]].map(function (x) {
+      return el("button", { type: "button", class: "kg-btn", "aria-pressed": "false", texto: x[1], onclick: function () { poner(x[0]); } });
+    });
+    function pintar() { botones.forEach(function (b, k) { b.setAttribute("aria-pressed", String(k === estado)); }); }
+    function poner(e) {
+      if (ocupado || e === estado) return;
+      ocupado = true; var antes = estado; estado = e; pintar(); nota.textContent = "";
+      var q = e ? sb.from("progreso").upsert({ user_id: usuario.id, clave: clave, estado: e }, { onConflict: "user_id,clave" })
+        : sb.from("progreso").delete().eq("user_id", usuario.id).eq("clave", clave);
+      q.then(function (r) {
+        ocupado = false;
+        if (r.error) { estado = antes; pintar(); nota.textContent = "No se pudo guardar"; }
+      });
+    }
+    caja.appendChild(el("h3", { texto: "Mi avance" }));
+    caja.appendChild(el("div", { class: "kg-avance-botones" }, botones.concat([nota])));
+    pintar();
+    sb.from("progreso").select("estado").eq("user_id", usuario.id).eq("clave", clave).maybeSingle().then(function (r) {
+      if (mio !== turno || ocupado) return;
+      if (r.error) { caja.remove(); return; } // tabla aún no creada
+      estado = (r.data && r.data.estado) || 0; pintar();
+    });
+    return caja;
   }
 
   // ------------------------------------------------------------- corazones del blog
@@ -696,6 +740,9 @@
     ".kg-lista-fecha{font-size:.7rem;color:var(--gray)}" +
     "#kg-notas{margin-top:2rem;display:flex;flex-direction:column;gap:14px}" +
     "#kg-notas h3{margin:0 0 6px 0;font-size:1rem}" +
+    ".kg-avance-botones{display:flex;gap:6px;flex-wrap:wrap;align-items:center}" +
+    ".kg-avance-botones .kg-btn{min-height:40px}" +
+    ".kg-avance-botones .kg-btn[aria-pressed=true]{background:var(--secondary);border-color:var(--secondary);color:var(--light);font-weight:700}" +
     ".kg-nota-autora{border-left:3px solid var(--tertiary);padding:8px 14px;border-radius:0 8px 8px 0;background:rgba(255,255,255,.02)}" +
     ".kg-nota-autora p{margin:.4rem 0}.kg-nota-autora .kg-nota-plano{margin:0;white-space:pre-wrap}" +
     ".kg-nota-autora .kg-nota-cuerpo>:first-child{margin-top:0}.kg-nota-autora .kg-nota-cuerpo>:last-child{margin-bottom:0}" +

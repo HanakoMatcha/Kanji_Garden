@@ -136,7 +136,7 @@
 
   /* Solo admin: buscar en internet las palabras que no están en el jardín */
   .trad-frase { display: none; margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--lightgray); border-radius: 10px; font-size: 0.95rem; gap: 8px; flex-wrap: wrap; align-items: center; }
-  body.kg-admin .trad-frase:not(:empty) { display: flex; }
+  body.kg-lab .trad-frase:not(:empty) { display: flex; }
   .trad-frase .et { font-size: 0.75rem; font-weight: 700; color: var(--secondary); }
   .trad-frase .trad { color: var(--dark); font-weight: 600; flex: 1 1 260px; }
   .trad-frase a, .trad-frase button { font: inherit; font-size: 0.8rem; min-height: 30px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; text-decoration: none; }
@@ -147,7 +147,9 @@
   body.kg-admin .solo-admin { display: inline-flex; }
   .agregar-kanji { margin-left: 6px; font-size: 0.75rem; padding: 0 8px; min-height: 26px; align-items: center; border: 1px solid var(--secondary); border-radius: 6px; color: var(--secondary); text-decoration: none; font-weight: 700; }
   .tarjeta li.web { display: none; }
-  body.kg-admin .tarjeta li.web { display: flex; }
+  body.kg-lab .tarjeta li.web { display: flex; }
+  .web a.agregar { display: none; }
+  body.kg-admin .web a.agregar { display: inline-flex; }
   .web .desc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .web a, .web button { font: inherit; font-size: 0.8rem; min-height: 30px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; text-decoration: none; }
   .web a:hover, .web button:hover { border-color: var(--secondary); color: var(--secondary); }
@@ -835,7 +837,7 @@
   window.addEventListener("popstate", function () { ejecutar(fraseDeUrl()); });
   // ------------------------------------------------------------------ solo admin: buscar fuera
   // Si hay sesión guardada (la misma del jardín), se pregunta a Supabase si es admin.
-  // Solo entonces se ven las líneas 🌐 de las tarjetas (CSS: body.kg-admin .web).
+  // Solo entonces se ven las líneas 🌐 de las tarjetas (CSS: body.kg-lab .web; «+ Agregar», solo body.kg-admin).
   (function () {
     var hay = false;
     try { for (var i = 0; i < localStorage.length; i++) if (/^sb-.*-auth-token$/.test(localStorage.key(i))) hay = true; } catch (e) {}
@@ -846,7 +848,15 @@
       var sb = window.supabase.createClient("https://hkobulaglbllhosujlqz.supabase.co", "sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9");
       sb.auth.getSession().then(function (r) {
         if (!r.data || !r.data.session) return;
-        return sb.rpc("es_admin").then(function (a) { if (a.data === true) { document.body.classList.add("kg-admin"); traducirFrase(); } });
+        // Nivel laboratorio: diccionarios y traducción. Admin: además, agregar al jardín.
+        return sb.rpc("mi_nivel").then(function (a) {
+          var n = a.error ? null : a.data;
+          if (n === null) return sb.rpc("es_admin").then(function (x) { return x.data === true ? "admin" : "publico"; });
+          return n;
+        }).then(function (n) {
+          if (n === "admin") document.body.classList.add("kg-admin");
+          if (n === "admin" || n === "laboratorio") { document.body.classList.add("kg-lab"); traducirFrase(); }
+        });
       });
     };
     document.head.appendChild(s);
@@ -871,7 +881,7 @@
   var fraseTraducida = "";
   function traducirFrase() {
     var caja = $("trad-frase");
-    if (!document.body.classList.contains("kg-admin") || !ultimo) return;
+    if (!document.body.classList.contains("kg-lab") || !ultimo) return;
     var f = ultimo.frase;
     if (f === fraseTraducida) return;
     fraseTraducida = f;

@@ -22,13 +22,13 @@
     --light: #f4ecd8; --lightgray: #e4d8bd; --gray: #8f7f62; --darkgray: #5c4636; --dark: #3e2a1e;
     --secondary: #557a44; --tertiary: #c2477a; --panel: rgba(255, 255, 255, 0.45);
     --papel: #fffaf0; --papel-borde: #e2d3b0; --lomo: rgba(62, 42, 30, 0.16); --sombra: 0 6px 24px rgba(62, 42, 30, 0.18);
-    --falta: #c2477a; --sel: rgba(85, 122, 68, 0.16);
+    --falta: #c2477a; --estudiar: #c98a1a; --sel: rgba(85, 122, 68, 0.16);
   }
   :root[data-theme="dark"] {
     --light: #1b1028; --lightgray: #2e1c42; --gray: #9d8bb8; --darkgray: #d8cfe8; --dark: #f5f0fb;
     --secondary: #5dff9a; --tertiary: #ff4fd8; --panel: rgba(255, 255, 255, 0.03);
     --papel: #241636; --papel-borde: #3a2754; --lomo: rgba(0, 0, 0, 0.45); --sombra: 0 6px 24px rgba(0, 0, 0, 0.5);
-    --falta: #ff7fe0; --sel: rgba(93, 255, 154, 0.14);
+    --falta: #ff7fe0; --estudiar: #ffc857; --sel: rgba(93, 255, 154, 0.14);
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -80,6 +80,8 @@
   .tomo .acc { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; }
   .tomo .acc .btn { min-height: 34px; padding: 0 10px; font-size: 0.85rem; }
   .vacio { color: var(--gray); font-style: italic; }
+  #estante h2 { font-size: 1.1rem; margin: 18px 0 8px; }
+  #estante > .estante { margin-bottom: 8px; }
 
   /* ------------------------------------------------ lector */
   .lector { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
@@ -116,6 +118,19 @@
   .frase:hover { background: var(--sel); }
   .frase.activa { background: var(--sel); box-shadow: 0 0 0 2px var(--sel); }
   .marcar .falta { text-decoration: underline wavy var(--falta); text-decoration-thickness: 1px; text-underline-offset: 0.28em; }
+  .marcar .estudiar { text-decoration: underline solid var(--estudiar); text-decoration-thickness: 2px; text-underline-offset: 0.28em; }
+  .marcar .aprendiendo { text-decoration: underline dashed var(--estudiar); text-decoration-thickness: 2px; text-underline-offset: 0.28em; }
+  .falta, .estudiar, .aprendiendo { cursor: help; }
+  .leyenda { display: inline-flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .leyenda span { text-underline-offset: 0.25em; }
+  .palabra-cab { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .palabra-cab .w { font-family: "Noto Serif JP", serif; font-size: 2rem; }
+  .estados { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .estados button { min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--lightgray); background: transparent; cursor: pointer; color: var(--darkgray); }
+  .estados button[aria-pressed="true"] { background: var(--secondary); border-color: var(--secondary); color: var(--light); font-weight: 700; }
+  .lista-faltan .estados { margin: 0; gap: 3px; }
+  .lista-faltan .estados button { min-height: 30px; padding: 0 6px; font-size: 0.78rem; }
+  .acciones-palabra { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .folio { position: absolute; bottom: 8px; font-size: 0.72rem; color: var(--gray); }
   .pagina.izq .folio { left: 14px; } .pagina.der .folio { right: 14px; }
   .pliego.simple .folio { left: 50%; transform: translateX(-50%); }
@@ -162,7 +177,7 @@
 <!-- Biblioteca -->
 <main class="biblioteca" id="biblioteca" hidden>
   <h1 class="jp">研究室 <span style="font-weight:400;color:var(--gray);font-size:0.6em">Laboratorio de lectura</span></h1>
-  <p class="lema">Lee textos reales frase por frase: el jardín marca lo que aún no tienes y lo analiza contigo.</p>
+  <p class="lema">Lee textos reales frase por frase: el libro marca lo que aún no sabes, y lo analiza contigo. Tu avance es tuyo: lo marcas tú.</p>
   <nav class="estantes" role="tablist">
     <button type="button" role="tab" data-estante="aozora">青空文庫</button>
     <button type="button" role="tab" data-estante="wikipedia">Wikipedia</button>
@@ -190,9 +205,10 @@
     <div class="fila"><input type="text" id="cu-titulo" placeholder="Título del cuaderno" aria-label="Título"></div>
     <textarea id="cu-texto" lang="ja" placeholder="Pega aquí el texto en japonés (una noticia, una letra, un fragmento…)" aria-label="Texto"></textarea>
     <div class="fila"><input type="text" id="cu-fuente" placeholder="Fuente o enlace (opcional)" aria-label="Fuente"><button class="btn prim" type="button" id="cu-guardar">Guardar cuaderno</button></div>
+    <span class="nota">Los cuadernos son privados: solo los ves tú.</span>
     <span class="nota" id="cu-estado" role="status"></span>
   </section>
-  <div class="estante" id="estante"></div>
+  <div id="estante"></div>
 </main>
 
 <!-- Lector -->
@@ -209,7 +225,7 @@
       <button class="btn" type="button" data-tam="1" title="Letra más grande">A+</button>
     </span>
     <button class="btn" type="button" id="b-furigana" aria-pressed="true" title="Mostrar u ocultar furigana">ふりがな</button>
-    <button class="btn" type="button" id="b-marcar" aria-pressed="true" title="Subrayar las palabras que aún no están en tu vocabulario">Marcar lo que no tengo</button>
+    <button class="btn" type="button" id="b-marcar" aria-pressed="true" title="Subrayar lo que aún no sabes y lo que no está en el jardín">Marcar lo que no sé</button>
     <button class="btn" type="button" id="b-mapa">Mapa</button>
     <button class="btn" type="button" id="b-txt" title="Descargar el texto como .txt">.txt</button>
   </div>
@@ -253,12 +269,55 @@
     var s = r.data && r.data.session;
     if (!s) return aviso("Entra con tu cuenta desde el jardín (botón «Entrar» de la barra lateral) y vuelve aquí.", true);
     $("quien").textContent = s.user.email;
-    return sb.rpc("es_admin").then(function (a) {
-      if (a.data !== true) return aviso("El Laboratorio es solo para administradoras del jardín.", true);
+    miId = s.user.id;
+    return sb.rpc("mi_nivel").then(function (a) {
+      if (a.error) throw new Error(a.error.message);
+      nivel = a.data;
+      if (nivel !== "admin" && nivel !== "laboratorio") return aviso("El Laboratorio es por invitación. Si quieres acceso, escribe a kanjigarden.notif@gmail.com.", true);
       $("aviso").hidden = true;
-      iniciar();
-    });
+      return cargarAvance().then(iniciar);
+    }).catch(function (e) { aviso("No se pudo comprobar tu acceso (" + e.message + "). ¿Se ejecutó supabase/laboratorio.sql?", true); });
   });
+
+  // ------------------------------------------------------------------ avance personal
+  // AVANCE["v:猫"] = 1 (aprendiendo) | 2 (lo sé); sin clave = nuevo.
+  var miId = null, nivel = "publico", AVANCE = {};
+  var esAdmin = function () { return nivel === "admin"; };
+  function cargarAvance() {
+    return sb.from("progreso").select("clave,estado").then(function (r) {
+      AVANCE = {};
+      (r.data || []).forEach(function (x) { AVANCE[x.clave] = x.estado; });
+    });
+  }
+  function ponerEstado(clave, estado) {
+    var antes = AVANCE[clave];
+    if (estado) AVANCE[clave] = estado; else delete AVANCE[clave];
+    var q = estado ? sb.from("progreso").upsert({ user_id: miId, clave: clave, estado: estado }, { onConflict: "user_id,clave" })
+      : sb.from("progreso").delete().eq("user_id", miId).eq("clave", clave);
+    return q.then(function (r) {
+      if (r.error) { if (antes) AVANCE[clave] = antes; else delete AVANCE[clave]; throw new Error(r.error.message); }
+    });
+  }
+  var ESTADOS = [[0, "🌱 Nuevo"], [1, "🌿 Aprendiendo"], [2, "🌸 Lo sé"]];
+  function botonesEstado(clave) {
+    var e = AVANCE[clave] || 0;
+    return '<span class="estados" data-clave="' + esc(clave) + '">' + ESTADOS.map(function (x) {
+      return '<button type="button" data-estado="' + x[0] + '" aria-pressed="' + (e === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</span>";
+  }
+  // Clic en un botón de estado (en la tarjeta de palabra o en el mapa).
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest(".estados [data-estado]"); if (!b) return;
+    var caja = b.closest(".estados"), clave = caja.dataset.clave, e = +b.dataset.estado;
+    Array.prototype.forEach.call(caja.children, function (x) { x.setAttribute("aria-pressed", String(+x.dataset.estado === e)); });
+    ponerEstado(clave, e).then(function () { if (L) { reclasificar(L); repintarMarcas(); } })
+      .catch(function (err) { alert("No se pudo guardar tu avance: " + err.message); });
+  });
+  // Sugerir al jardín (nivel laboratorio): va al buzón de sugerencias de la admin.
+  function sugerir(que, w, frase) {
+    var texto = "Laboratorio: sugerencia para agregar " + que + " «" + w + "»" + (L ? " (visto en «" + L.meta.titulo + "»: " + frase + ")" : "");
+    return sb.from("sugerencias").insert({ pagina: "laboratorio", texto: texto.slice(0, 3900), user_id: miId });
+  }
 
   // ------------------------------------------------------------------ biblioteca
   var estante = leer("kg-lab-estante", "aozora"), libros = [];
@@ -272,35 +331,67 @@
       if (abrir) { var l = libros.filter(function (x) { return String(x.id) === abrir; })[0]; if (l) abrirLibro(l.id); }
     });
   }
+  // Catálogo común (青空文庫, Wikipedia: cada texto guardado una vez) + mi estante (lab_estante:
+  // qué libros eligió cada persona) + mis cuadernos privados. Aquí solo se piden los datos de la
+  // portada, nunca el texto completo.
+  var MIOS = {};
   function cargarLibros() {
-    return sb.from("lab_libros").select("id,fuente_url,tipo,titulo,autor,importado").order("importado", { ascending: false }).then(function (r) {
-      if (r.error) { $("estante").innerHTML = '<p class="error">No se pudo leer la biblioteca: ' + esc(r.error.message) + ". ¿Ejecutaste supabase/laboratorio.sql?</p>"; return; }
-      libros = r.data || [];
+    return Promise.all([
+      sb.from("lab_libros").select("id,fuente_url,tipo,titulo,autor,importado,user_id,compartido").order("importado", { ascending: false }),
+      sb.from("lab_estante").select("libro_id").eq("user_id", miId)
+    ]).then(function (r) {
+      var e = r[0].error || r[1].error;
+      if (e) { $("estante").innerHTML = '<p class="error">No se pudo leer la biblioteca: ' + esc(e.message) + ". ¿Ejecutaste supabase/laboratorio.sql?</p>"; return; }
+      libros = r[0].data || [];
+      MIOS = {}; (r[1].data || []).forEach(function (x) { MIOS[x.libro_id] = true; });
       pintarEstante();
     });
   }
+  function esMio(l) { return l.compartido ? !!MIOS[l.id] : l.user_id === miId; }
+  // Pone en mi biblioteca el libro con esa fuente (tras importarlo o guardarlo de Wikipedia).
+  function aMiBiblioteca(fuente) {
+    return sb.from("lab_libros").select("id").eq("fuente_url", fuente).maybeSingle().then(function (r) {
+      if (!r.data) return;
+      return sb.from("lab_estante").upsert({ user_id: miId, libro_id: r.data.id }, { onConflict: "user_id,libro_id", ignoreDuplicates: true });
+    });
+  }
+  function tomo(l, mio) {
+    var acc = [];
+    if (mio) acc.push('<button class="btn prim" type="button" data-leer="' + l.id + '">Leer</button>');
+    if (l.compartido && mio) acc.push('<button class="btn" type="button" data-quitar="' + l.id + '" title="Lo quita de tu biblioteca; sigue en el catálogo">Quitar</button>');
+    if (l.compartido && !mio) acc.push('<button class="btn prim" type="button" data-poner="' + l.id + '">+ A mi biblioteca</button>');
+    if (esAdmin() || (!l.compartido && l.user_id === miId)) acc.push('<button class="btn peligro" type="button" data-borrar="' + l.id + '">' + (l.compartido ? "Borrar del catálogo" : "Borrar") + "</button>");
+    return '<article class="tomo" data-tipo="' + esc(l.tipo) + '"><div class="tit jp">' + esc(l.titulo) + '</div><div class="aut jp">' + esc(l.autor || "") + "</div>" +
+      '<div class="nota">' + new Date(l.importado).toLocaleDateString("es") + "</div>" +
+      '<div class="acc">' + acc.join("") + "</div></article>";
+  }
   function pintarEstante() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-estante]"), function (b) {
-      var n = libros.filter(function (l) { return l.tipo === b.dataset.estante; }).length;
+      var n = libros.filter(function (l) { return l.tipo === b.dataset.estante && esMio(l); }).length;
       b.setAttribute("aria-selected", String(b.dataset.estante === estante));
       b.textContent = { aozora: "青空文庫", wikipedia: "Wikipedia", cuaderno: "Cuadernos" }[b.dataset.estante] + (n ? " (" + n + ")" : "");
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-para]"), function (s) { s.hidden = s.dataset.para !== estante; });
-    var lista = libros.filter(function (l) { return l.tipo === estante; });
-    $("estante").innerHTML = lista.length ? lista.map(function (l) {
-      return '<article class="tomo" data-tipo="' + esc(l.tipo) + '"><div class="tit jp">' + esc(l.titulo) + '</div><div class="aut jp">' + esc(l.autor || "") + "</div>" +
-        '<div class="nota">' + new Date(l.importado).toLocaleDateString("es") + "</div>" +
-        '<div class="acc"><button class="btn prim" type="button" data-leer="' + l.id + '">Leer</button>' +
-        '<button class="btn peligro" type="button" data-borrar="' + l.id + '">Borrar</button></div></article>';
-    }).join("") : '<p class="vacio">Este estante está vacío.</p>';
+    var del = libros.filter(function (l) { return l.tipo === estante; });
+    var mios = del.filter(esMio), catalogo = del.filter(function (l) { return l.compartido && !esMio(l); });
+    var html = "<h2>Mi biblioteca</h2>" + (mios.length ? '<div class="estante">' + mios.map(function (l) { return tomo(l, true); }).join("") + "</div>"
+      : '<p class="vacio">' + (estante === "cuaderno" ? "Aún no tienes cuadernos." : "Aún no elegiste textos de este estante.") + "</p>");
+    if (estante !== "cuaderno") html += "<h2>Catálogo común" + (catalogo.length ? " (" + catalogo.length + ")" : "") + "</h2>" +
+      '<p class="nota">Textos que ya importó alguien del Laboratorio. Se guardan una sola vez; agregarlos a tu biblioteca no ocupa espacio.</p>' +
+      (catalogo.length ? '<div class="estante">' + catalogo.map(function (l) { return tomo(l, false); }).join("") + "</div>" : '<p class="vacio">Nada más por ahora.</p>');
+    $("estante").innerHTML = html;
   }
   $("estante").onclick = function (ev) {
     var b = ev.target.closest("[data-leer]");
     if (b) return abrirLibro(+b.dataset.leer);
+    b = ev.target.closest("[data-poner]");
+    if (b) { b.disabled = true; return sb.from("lab_estante").insert({ user_id: miId, libro_id: +b.dataset.poner }).then(function (r) { if (r.error) alert(r.error.message); cargarLibros(); }); }
+    b = ev.target.closest("[data-quitar]");
+    if (b) { b.disabled = true; return sb.from("lab_estante").delete().eq("user_id", miId).eq("libro_id", +b.dataset.quitar).then(function (r) { if (r.error) alert(r.error.message); cargarLibros(); }); }
     b = ev.target.closest("[data-borrar]");
     if (b) {
       var l = libros.filter(function (x) { return x.id === +b.dataset.borrar; })[0];
-      if (!l || !confirm("¿Borrar «" + l.titulo + "» de la biblioteca? Sus notas de lectura también se borran.")) return;
+      if (!l || !confirm(l.compartido ? "¿Borrar «" + l.titulo + "» del catálogo común? Desaparece de la biblioteca de todas las personas, con sus notas de lectura." : "¿Borrar el cuaderno «" + l.titulo + "»? Sus notas de lectura también se borran.")) return;
       sb.from("lab_libros").delete().eq("id", l.id).then(function (r) {
         if (r.error) alert("No se pudo borrar: " + r.error.message); else cargarLibros();
       });
@@ -311,6 +402,8 @@
   $("aozora-importar").onclick = function () {
     var url = $("aozora-url").value.trim().replace(/^http:/, "https:"), est = $("aozora-estado");
     if (!/^https:\/\/www\.aozora\.gr\.jp\/cards\/\d+\/card\d+\.html$/.test(url)) { est.textContent = "Pega el enlace de la ficha: https://www.aozora.gr.jp/cards/…/card….html"; est.className = "nota error"; return; }
+    var ya = libros.filter(function (l) { return l.fuente_url === url; })[0];
+    if (ya) { est.className = "nota"; est.textContent = "Ya está en el catálogo: lo puse en tu biblioteca."; aMiBiblioteca(url).then(cargarLibros); return; }
     $("aozora-importar").disabled = true;
     est.className = "nota"; est.textContent = "Pidiendo la importación a GitHub…";
     sb.rpc("importar_libro", { url: url }).then(function (r) {
@@ -319,7 +412,7 @@
       var t0 = Date.now();
       (function vigilar() {
         sb.from("lab_libros").select("id").eq("fuente_url", url).maybeSingle().then(function (x) {
-          if (x.data) { est.textContent = "✓ Listo."; $("aozora-url").value = ""; $("aozora-importar").disabled = false; cargarLibros(); return; }
+          if (x.data) { est.textContent = "✓ Listo: está en tu biblioteca."; $("aozora-url").value = ""; $("aozora-importar").disabled = false; aMiBiblioteca(url).then(cargarLibros); return; }
           if (Date.now() - t0 > 5 * 60 * 1000) { est.textContent = "Tarda más de lo normal. Revisa «Importar libro al Laboratorio» en GitHub Actions."; est.className = "nota error"; $("aozora-importar").disabled = false; return; }
           setTimeout(vigilar, 8000);
         });
@@ -376,14 +469,14 @@
         this.disabled = true;
         var hoy = new Date().toISOString().slice(0, 10);
         sb.from("lab_libros").upsert({
-          fuente_url: "https://ja.wikipedia.org/wiki/" + encodeURIComponent(pg.title), tipo: "wikipedia",
+          user_id: miId, compartido: true, fuente_url: "https://ja.wikipedia.org/wiki/" + encodeURIComponent(pg.title), tipo: "wikipedia",
           titulo: pg.title, autor: "ウィキペディア日本語版", contenido: { parrafos: ps },
           creditos: "出典: ウィキペディア日本語版「" + pg.title + "」（" + hoy + " 取得）\nライセンス: CC BY-SA 4.0 — https://ja.wikipedia.org/wiki/" + encodeURIComponent(pg.title)
-        }, { onConflict: "fuente_url" }).then(function (r) {
+        }, { onConflict: "fuente_url", ignoreDuplicates: true }).then(function (r) {
           if (r.error) { caja.insertAdjacentHTML("beforeend", '<p class="nota error">' + esc(r.error.message) + "</p>"); return; }
-          caja.innerHTML = '<span class="nota">✓ «' + esc(pg.title) + "» está en tu estante de Wikipedia.</span>";
+          caja.innerHTML = '<span class="nota">✓ «' + esc(pg.title) + "» está en tu biblioteca.</span>";
           $("wp-resultados").innerHTML = "";
-          cargarLibros();
+          aMiBiblioteca("https://ja.wikipedia.org/wiki/" + encodeURIComponent(pg.title)).then(cargarLibros);
         });
       };
     }).catch(function (e) { caja.innerHTML = '<span class="nota error">' + esc(e.message) + "</span>"; });
@@ -395,7 +488,7 @@
     if (!titulo || !texto) { est.textContent = "Ponle título y pega el texto."; est.className = "nota error"; return; }
     var ps = texto.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) { return { p: [l] }; });
     var fuente = $("cu-fuente").value.trim();
-    sb.from("lab_libros").insert({ fuente_url: "cuaderno:" + Date.now(), tipo: "cuaderno", titulo: titulo, autor: "", contenido: { parrafos: ps }, creditos: fuente ? "Fuente: " + fuente : "" })
+    sb.from("lab_libros").insert({ user_id: miId, compartido: false, fuente_url: "cuaderno:" + Date.now(), tipo: "cuaderno", titulo: titulo, autor: "", contenido: { parrafos: ps }, creditos: fuente ? "Fuente: " + fuente : "" })
       .then(function (r) {
         if (r.error) { est.textContent = r.error.message; est.className = "nota error"; return; }
         est.className = "nota"; est.textContent = "✓ Guardado.";
@@ -456,39 +549,60 @@
     var d = t.pos_detail_1;
     return !(d === "非自立" || d === "数" || d === "代名詞" || d === "接尾" || d === "固有名詞" || d === "副詞可能" && t.surface_form.length === 1);
   }
-  // Marca en cada frase las palabras que faltan y junta los totales del mapa.
+  // 1) Corta cada frase en palabras (una sola vez por libro).
+  var DIC = { V: {}, K: {} };
   function analizar(libro) {
     return Promise.all([cargarKuromoji(), cargarDatos()]).then(function (r) {
-      var tk = r[0], d = r[1], V = d.v || {}, K = d.k || {};
-      var mapa = { total: 0, conocidas: 0, palabras: {}, kanji: {}, distintas: {} };
+      var tk = r[0];
+      DIC.V = r[1].v || {}; DIC.K = r[1].k || {};
       libro.frases.forEach(function (f) {
         var pos = 0;
-        f.faltan = [];
+        f.toks = [];
         tk.tokenize(f.texto).forEach(function (t) {
-          var s = t.surface_form, b = t.basic_form && t.basic_form !== "*" ? t.basic_form : s;
-          var ini = pos; pos += s.length;
-          if (!esLexico(t) || !/[^\s　、。！？「」『』（）・…―ー]/.test(s)) return;
-          var tengo = !!(V[s] || V[b]);
-          mapa.total++; mapa.distintas[b] = 1;
-          if (tengo) { mapa.conocidas++; return; }
-          f.faltan.push({ ini: ini, fin: pos, w: b });
-          var e = mapa.palabras[b] || (mapa.palabras[b] = { n: 0, frase: f.i });
-          e.n++;
-        });
-        Array.from(f.texto).forEach(function (c) {
-          if (RE_KANJI.test(c) && c !== "々" && !K[c]) { var e = mapa.kanji[c] || (mapa.kanji[c] = { n: 0, frase: f.i }); e.n++; }
+          var sup = t.surface_form, b = t.basic_form && t.basic_form !== "*" ? t.basic_form : sup;
+          var ini = pos; pos += sup.length;
+          if (!esLexico(t) || !/[^\s　、。！？「」『』（）・…―ー]/.test(sup)) return;
+          // Clave de vocabulario: la forma que tenga ficha en el jardín (la escrita o la de diccionario).
+          var enJardin = DIC.V[sup] ? sup : DIC.V[b] ? b : null;
+          f.toks.push({ ini: ini, fin: pos, w: enJardin || b, jardin: !!enJardin });
         });
       });
-      libro.mapa = mapa;
+      reclasificar(libro);
     });
   }
+  // 2) Según el jardín y TU avance: falta (no está en el jardín), estudiar (está, pero no lo sabes),
+  //    aprendiendo, o nada (lo sabes). Se rehace al marcar una palabra.
+  function reclasificar(libro) {
+    var mapa = { total: 0, enJardin: 0, sabe: 0, aprendiendo: 0, faltan: {}, estudiar: {}, kanji: {}, distintas: {} };
+    libro.frases.forEach(function (f) {
+      f.marcas = [];
+      (f.toks || []).forEach(function (t) {
+        mapa.total++; mapa.distintas[t.w] = 1;
+        if (!t.jardin) {
+          f.marcas.push({ ini: t.ini, fin: t.fin, w: t.w, tipo: "falta" });
+          var e = mapa.faltan[t.w] || (mapa.faltan[t.w] = { n: 0, frase: f.i }); e.n++;
+          return;
+        }
+        mapa.enJardin++;
+        var est = AVANCE["v:" + t.w] || 0;
+        if (est === 2) { mapa.sabe++; return; }
+        if (est === 1) mapa.aprendiendo++;
+        f.marcas.push({ ini: t.ini, fin: t.fin, w: t.w, tipo: est === 1 ? "aprendiendo" : "estudiar" });
+        var x = mapa.estudiar[t.w] || (mapa.estudiar[t.w] = { n: 0, frase: f.i }); x.n++;
+      });
+      Array.from(f.texto).forEach(function (c) {
+        if (RE_KANJI.test(c) && c !== "々" && !DIC.K[c]) { var e = mapa.kanji[c] || (mapa.kanji[c] = { n: 0, frase: f.i }); e.n++; }
+      });
+    });
+    libro.mapa = mapa;
+  }
 
-  // HTML de una frase: rubíes, 外字 y, si se pide, las palabras que faltan subrayadas.
+  // HTML de una frase: rubíes, 外字 y las marcas (lo que no sabes / no está en el jardín).
   function htmlFrase(f) {
-    var out = [], pos = 0, faltan = f.faltan || [];
+    var out = [], pos = 0, faltan = f.marcas || [];
     function falta(ini, fin) { for (var k = 0; k < faltan.length; k++) if (faltan[k].ini < fin && faltan[k].fin > ini) return faltan[k]; return null; }
     var abierta = null;
-    function abrir(m) { if (abierta === m) return; cerrar(); if (m) { out.push('<span class="falta" data-w="' + esc(m.w) + '">'); abierta = m; } }
+    function abrir(m) { if (abierta === m) return; cerrar(); if (m) { out.push('<span class="' + m.tipo + '" data-w="' + esc(m.w) + '" data-tipo="' + m.tipo + '">'); abierta = m; } }
     function cerrar() { if (abierta) { out.push("</span>"); abierta = null; } }
     f.piezas.forEach(function (s) {
       if (typeof s === "string") {
@@ -615,6 +729,8 @@
     var ult = Math.min(actual + n, ps.length);
     $("pie").textContent = "Página " + (actual + 1) + (ult > actual + 1 ? "–" + ult : "") + " de " + ps.length + " · " +
       (modo === "v" ? "縦書き: se lee de derecha a izquierda" : "横書き: se lee de izquierda a derecha");
+    if ($("lector").classList.contains("marcar") && L.mapa) $("pie").insertAdjacentHTML("beforeend",
+      ' · <span class="leyenda"><span class="estudiar">por estudiar</span><span class="aprendiendo">aprendiendo</span><span class="falta">no está en el jardín</span></span>');
     guardar("kg-lab-pos-" + L.meta.id, String(ps[actual] ? ps[actual].primera : 0));
     if (L.activa != null) Array.prototype.forEach.call(document.querySelectorAll('.pliego .frase[data-i="' + L.activa + '"]'), function (e) { e.classList.add("activa"); });
   }
@@ -682,7 +798,7 @@
   Array.prototype.forEach.call(document.querySelectorAll("[data-tam]"), function (b) {
     b.onclick = function () { tam = Math.max(14, Math.min(30, tam + 2 * +b.dataset.tam)); guardar("kg-lab-tam", String(tam)); repaginar(); };
   });
-  $("b-marcar").onclick = function () { guardar("kg-lab-marcar", leer("kg-lab-marcar", "1") === "1" ? "0" : "1"); pintarControles(); };
+  $("b-marcar").onclick = function () { guardar("kg-lab-marcar", leer("kg-lab-marcar", "1") === "1" ? "0" : "1"); pintarControles(); if (L) mostrar(); };
   $("b-furigana").onclick = function () { guardar("kg-lab-furigana", leer("kg-lab-furigana", "1") === "1" ? "0" : "1"); pintarControles(); };
   $("b-txt").onclick = function () {
     if (!L) return;
@@ -696,7 +812,12 @@
   };
 
   // ------------------------------------------------------------------ panel: analizador y mapa
-  function abrirPanel(titulo) { $("panel").hidden = false; $("panel-tit").textContent = titulo; }
+  // En computadora el panel empieza bajo la barra del libro, para no tapar sus botones.
+  function abrirPanel(titulo) {
+    var p = $("panel"), barra = document.querySelector(".lector .barra");
+    p.style.top = window.innerWidth > 800 && barra ? Math.round(barra.getBoundingClientRect().bottom) + "px" : "";
+    p.hidden = false; $("panel-tit").textContent = titulo;
+  }
   function cerrarPanel() {
     $("panel").hidden = true; $("panel-iframe").src = "about:blank";
     if (L) { L.activa = null; Array.prototype.forEach.call(document.querySelectorAll(".frase.activa"), function (e) { e.classList.remove("activa"); }); }
@@ -707,39 +828,81 @@
     L.activa = i;
     Array.prototype.forEach.call(document.querySelectorAll(".frase.activa"), function (e) { e.classList.remove("activa"); });
     Array.prototype.forEach.call(document.querySelectorAll('.pliego .frase[data-i="' + i + '"]'), function (e) { e.classList.add("activa"); });
+    vistaPanel = "frase";
     abrirPanel("Frase " + (i + 1) + " de " + L.frases.length);
     $("panel-cuerpo").hidden = true; $("panel-iframe").hidden = false;
     $("panel-iframe").src = BASE + "/analizador/?incrustado=1&t=" + encodeURIComponent(f.texto.trim().slice(0, 300));
   }
-  $("pliego").onclick = function (ev) { var f = ev.target.closest(".frase"); if (f) analizarFrase(+f.dataset.i); };
+  // Clic en una palabra marcada: su tarjeta (tu avance, ficha, agregar o sugerir). En el resto de la frase: el analizador.
+  $("pliego").onclick = function (ev) {
+    var m = ev.target.closest("[data-tipo]"), f = ev.target.closest(".frase");
+    if (m && f && $("lector").classList.contains("marcar")) return tarjetaPalabra(m.dataset.w, m.dataset.tipo, +f.dataset.i);
+    if (f) analizarFrase(+f.dataset.i);
+  };
   function irAFrase(i) { actual = paginaDeFrase(i); mostrar(); analizarFrase(i); }
-
-  $("b-mapa").onclick = function () {
+  function repintarMarcas() {
+    repaginar();
+    if (!$("panel").hidden && vistaPanel === "mapa") pintarMapa();
+  }
+  var vistaPanel = null;
+  function nombreSeguro(x) { return String(x).normalize("NFC").replace(/[\/\\?%*:|"<>#&\s]/g, "_"); }
+  function accionesJardin(que, w, i) {
+    // que: "vocab" | "kanji". Admin: agregar. Laboratorio: sugerir.
+    if (esAdmin()) return '<a class="btn prim" href="' + BASE + "/editor/?" + que + "=" + encodeURIComponent(w) + '" target="_blank" rel="noopener">+ Agregar ' + (que === "kanji" ? "kanji" : "al vocabulario") + "</a>";
+    return '<button class="btn" type="button" data-sugerir="' + que + '" data-w="' + esc(w) + '" data-i="' + i + '">Sugerir al jardín</button>';
+  }
+  function tarjetaPalabra(w, tipo, i) {
+    vistaPanel = "palabra";
+    abrirPanel("Palabra");
+    $("panel-iframe").hidden = true; var c = $("panel-cuerpo"); c.hidden = false;
+    var n = (L.mapa.estudiar[w] || L.mapa.faltan[w] || { n: 1 }).n;
+    var info = DIC.V[w];
+    c.innerHTML = '<div class="palabra-cab"><span class="w">' + esc(w) + "</span>" + (info && info[0] ? '<span class="jp">' + esc(info[0]) + "</span>" : "") +
+      '<span class="nota">×' + n + " en este texto</span></div>" +
+      (info && info[1] ? "<p>" + esc(info[1]) + "</p>" : "") +
+      (tipo === "falta"
+        ? '<p class="nota">Esta palabra aún no está en el jardín.</p><div class="acciones-palabra">' + accionesJardin("vocab", w, i) + "</div>"
+        : '<p class="nota">Tu avance con esta palabra:</p>' + botonesEstado("v:" + w) +
+          '<div class="acciones-palabra"><a class="btn" href="' + BASE + "/vocab/" + encodeURIComponent(nombreSeguro(w)) + '" target="_blank" rel="noopener">Ver ficha ↗</a></div>') +
+      '<div class="acciones-palabra"><button class="btn" type="button" data-analizar="' + i + '">Analizar la frase</button></div>';
+  }
+  $("b-mapa").onclick = function () { vistaPanel = "mapa"; pintarMapa(); };
+  function pintarMapa() {
     if (!L) return;
     abrirPanel("Mapa de «" + L.meta.titulo + "»");
     $("panel-iframe").hidden = true; var c = $("panel-cuerpo"); c.hidden = false;
-    if (!L.mapa) { c.innerHTML = '<p class="nota">Analizando el texto… (la primera vez se descarga el diccionario de kuromoji)</p>'; analizar(L).then(function () { repaginar(); $("b-mapa").click(); }); return; }
-    var m = L.mapa, pct = m.total ? Math.round(100 * m.conocidas / m.total) : 0;
-    var palabras = Object.keys(m.palabras).map(function (w) { return [w, m.palabras[w]]; }).sort(function (a, b) { return b[1].n - a[1].n || a[1].frase - b[1].frase; });
-    var kanji = Object.keys(m.kanji).map(function (k) { return [k, m.kanji[k]]; }).sort(function (a, b) { return b[1].n - a[1].n; });
+    if (!L.mapa) { c.innerHTML = '<p class="nota">Analizando el texto… (la primera vez se descarga el diccionario de kuromoji)</p>'; analizar(L).then(function () { repaginar(); pintarMapa(); }); return; }
+    var m = L.mapa, pctSabe = m.total ? Math.round(100 * m.sabe / m.total) : 0, pctJardin = m.total ? Math.round(100 * m.enJardin / m.total) : 0;
+    function orden(o) { return Object.keys(o).map(function (w) { return [w, o[w]]; }).sort(function (a, b) { return b[1].n - a[1].n || a[1].frase - b[1].frase; }); }
+    var estudiar = orden(m.estudiar), faltan = orden(m.faltan), kanji = orden(m.kanji);
+    function fila(x, extra) {
+      return '<li><span class="w jp">' + esc(x[0]) + '</span><span class="n">×' + x[1].n + '</span><button type="button" data-ir="' + x[1].frase + '">Ver frase</button>' + extra + "</li>";
+    }
     c.innerHTML =
-      '<p class="metrica">Conoces <b>' + pct + " %</b> de las palabras del texto</p>" +
-      '<div class="barra-prog"><span style="width:' + pct + '%"></span></div>' +
-      '<p class="nota">' + m.conocidas + " de " + m.total + " apariciones · " + Object.keys(m.distintas).length + " palabras distintas · " + L.frases.length + " frases. " +
-      "Lo que agregues al jardín se contará aquí después de la siguiente compilación.</p>" +
-      "<h3>Palabras que faltan (" + palabras.length + ")</h3>" +
-      '<ul class="lista-faltan">' + palabras.map(function (x) {
-        return '<li><span class="w jp">' + esc(x[0]) + '</span><span class="n">×' + x[1].n + '</span><button type="button" data-ir="' + x[1].frase + '">Ver frase</button>' +
-          '<a class="agr" href="' + BASE + "/editor/?vocab=" + encodeURIComponent(x[0]) + '" target="_blank" rel="noopener">+ Agregar</a></li>';
-      }).join("") + "</ul>" +
-      "<h3>Kanji que faltan (" + kanji.length + ")</h3>" +
-      '<ul class="lista-faltan">' + kanji.map(function (x) {
-        return '<li><span class="w jp">' + esc(x[0]) + '</span><span class="n">×' + x[1].n + '</span><button type="button" data-ir="' + x[1].frase + '">Ver frase</button>' +
-          '<a class="agr" href="' + BASE + "/editor/?kanji=" + encodeURIComponent(x[0]) + '" target="_blank" rel="noopener">+ Agregar kanji</a></li>';
-      }).join("") + "</ul>" +
+      '<p class="metrica">Tú sabes <b>' + pctSabe + " %</b> de las palabras del texto</p>" +
+      '<div class="barra-prog"><span style="width:' + pctSabe + '%"></span></div>' +
+      '<p class="nota">El jardín cubre el ' + pctJardin + " % · " + m.aprendiendo + " apariciones que estás aprendiendo · " +
+      Object.keys(m.distintas).length + " palabras distintas · " + L.frases.length + " frases. " +
+      "Tu avance lo marcas tú (🌱 nuevo, 🌿 aprendiendo, 🌸 lo sé): aquí, tocando una palabra subrayada o en cada ficha del jardín.</p>" +
+      "<h3>Por estudiar (" + estudiar.length + ")</h3>" +
+      '<ul class="lista-faltan">' + estudiar.map(function (x) { return fila(x, botonesEstado("v:" + x[0])); }).join("") + "</ul>" +
+      "<h3>No están en el jardín (" + faltan.length + ")</h3>" +
+      '<ul class="lista-faltan">' + faltan.map(function (x) { return fila(x, accionesJardin("vocab", x[0], x[1].frase).replace(/class="btn( prim)?"/, 'class="agr"')); }).join("") + "</ul>" +
+      "<h3>Kanji que no están en el jardín (" + kanji.length + ")</h3>" +
+      '<ul class="lista-faltan">' + kanji.map(function (x) { return fila(x, accionesJardin("kanji", x[0], x[1].frase).replace(/class="btn( prim)?"/, 'class="agr"')); }).join("") + "</ul>" +
       (L.meta.creditos ? '<div class="creditos jp">' + esc(L.meta.creditos) + "</div>" : "");
+  }
+  $("panel-cuerpo").onclick = function (ev) {
+    var b = ev.target.closest("[data-ir]"); if (b) return irAFrase(+b.dataset.ir);
+    b = ev.target.closest("[data-analizar]"); if (b) return analizarFrase(+b.dataset.analizar);
+    b = ev.target.closest("[data-sugerir]");
+    if (b) {
+      b.disabled = true;
+      sugerir(b.dataset.sugerir === "kanji" ? "el kanji" : "la palabra", b.dataset.w, (L.frases[+b.dataset.i] || {}).texto || "").then(function (r) {
+        b.textContent = r.error ? "No se pudo" : "✓ Sugerida";
+      });
+    }
   };
-  $("panel-cuerpo").onclick = function (ev) { var b = ev.target.closest("[data-ir]"); if (b) irAFrase(+b.dataset.ir); };
 })();
 </script>
 </body>
