@@ -279,8 +279,11 @@
       if (a.data !== true) return aviso("Esta página es solo para administradoras del jardín.", true);
       activarPublicar();
       // ?vocab=palabra (botón «+ Agregar al vocabulario» del buscador del jardín).
-      var nuevaVocab = new URLSearchParams(location.search).get("vocab");
+      // ?kanji=X (botón «+ Agregar kanji» del analizador y del Laboratorio).
+      var qs = new URLSearchParams(location.search);
+      var nuevaVocab = qs.get("vocab"), nuevoKanji = qs.get("kanji");
       if (nuevaVocab) { history.replaceState(null, "", location.pathname); irAVocab(nuevaVocab.trim()); return; }
+      if (nuevoKanji) { history.replaceState(null, "", location.pathname); irAKanji(Array.from(nuevoKanji.trim())[0]); return; }
       pintar();
       buscar();
     });

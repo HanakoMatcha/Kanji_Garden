@@ -12,6 +12,8 @@
     try { t = localStorage.getItem("theme"); } catch (e) {}
     if (t !== "dark" && t !== "light") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", t);
+    // ?incrustado=1: dentro del panel del Laboratorio, sin cabecera ni presentación.
+    if (/[?&]incrustado=1/.test(location.search)) document.documentElement.classList.add("incrustado");
   })();
 </script>
 <style>
@@ -139,6 +141,11 @@
   .trad-frase .trad { color: var(--dark); font-weight: 600; flex: 1 1 260px; }
   .trad-frase a, .trad-frase button { font: inherit; font-size: 0.8rem; min-height: 30px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; text-decoration: none; }
   .trad-frase .nota { font-size: 0.8rem; color: var(--gray); }
+  html.incrustado .cabecera, html.incrustado main > h1, html.incrustado .lema, html.incrustado .aviso, html.incrustado #inicio { display: none !important; }
+  html.incrustado main { padding-top: 10px; }
+  .solo-admin { display: none; }
+  body.kg-admin .solo-admin { display: inline-flex; }
+  .agregar-kanji { margin-left: 6px; font-size: 0.75rem; padding: 0 8px; min-height: 26px; align-items: center; border: 1px solid var(--secondary); border-radius: 6px; color: var(--secondary); text-decoration: none; font-weight: 700; }
   .tarjeta li.web { display: none; }
   body.kg-admin .tarjeta li.web { display: flex; }
   .web .desc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -765,7 +772,8 @@
         var k = DATOS.k[c];
         var comps = k && k[3] && k[3].length ? " · " + k[3].map(function (x) { return '<a class="enlace jp" href="' + esc(url.comp(x)) + '">' + esc(x) + "</a>"; }).join(" ") : "";
         lineas.push('<li class="kan"><span class="pieza jp">' + (k ? '<a class="enlace" href="' + esc(url.kanji(c)) + '">' + esc(c) + "</a>" : esc(c)) + '</span><span class="desc">' +
-          (k ? esc(k[0] || "") + (k[1] ? ' <span class="etq">on ' + esc(k[1]) + "</span>" : "") + (k[2] ? ' <span class="etq">kun ' + esc(k[2]) + "</span>" : "") + (k[4] ? ' <span class="etq">' + esc(k[4]) + "</span>" : "") + comps : "aún no está en el jardín") + "</span></li>");
+          (k ? esc(k[0] || "") + (k[1] ? ' <span class="etq">on ' + esc(k[1]) + "</span>" : "") + (k[2] ? ' <span class="etq">kun ' + esc(k[2]) + "</span>" : "") + (k[4] ? ' <span class="etq">' + esc(k[4]) + "</span>" : "") + comps
+            : 'aún no está en el jardín <a class="solo-admin agregar-kanji" href="' + BASE + "/editor/?kanji=" + encodeURIComponent(c) + '" target="_blank" rel="noopener">+ Agregar kanji</a>') + "</span></li>");
       });
       return '<article class="tarjeta" id="bloque-' + gi + '" style="--color:' + g.tipo.color + '"><div class="cab"><span class="superficie jp">' +
         g.toks.map(function (t) { return furigana(S(t), lectura(t)); }).join("") + '</span><span class="romaji">' + esc(g.romaji) + '</span><span class="tipo">' + esc(g.tipo.es) + "</span></div><ul>" + lineas.join("") + "</ul></article>";
