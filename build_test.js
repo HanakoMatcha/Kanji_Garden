@@ -1697,6 +1697,44 @@ ${["n5", "n4", "n3", "n2", "n1"]
 
   escribirSiCambio(path.join(CONTENT_DIR, "index.md"), indexMd);
 
+  // Política de privacidad (la pide Google para «Entrar con Google»). Enlazada en el pie.
+  escribirSiCambio(path.join(CONTENT_DIR, "privacidad.md"), `---
+title: Privacidad
+---
+
+Kanji Garden es un proyecto personal y gratuito para estudiar japonés. Esta página explica qué datos se guardan, para qué y cómo pedir que se borren. *Última actualización: 16 de diciembre de 2026.*
+
+## Sin cuenta
+
+Puedes usar todo el sitio sin crear una cuenta. En ese caso no se guarda nada que te identifique.
+
+- **Estadísticas de visitas.** Se cuentan las páginas vistas con [GoatCounter](https://www.goatcounter.com/) y [Plausible](https://plausible.io/), que no usan cookies ni guardan datos personales: solo cifras agregadas (qué páginas se visitan, desde qué país o tipo de dispositivo).
+- **Tu dispositivo.** El navegador guarda tus ajustes (modo oscuro, último buscador usado) y, si activas la app sin conexión, las páginas descargadas. Todo eso se queda en tu dispositivo; puedes borrarlo desde el panel «Usar sin conexión» o desde los ajustes del navegador.
+
+## Con cuenta
+
+Las cuentas las gestiona [Supabase](https://supabase.com/), el servicio donde vive la base de datos del sitio.
+
+- **Con email y contraseña:** se guarda tu correo. La contraseña se guarda cifrada; nadie, ni la autora, puede leerla.
+- **Con Google:** Google comparte con el sitio tu correo, tu nombre y tu foto de perfil. Solo se usa el correo, para identificar tu cuenta. No se tiene acceso a tu Gmail, contactos ni ningún otro dato de Google.
+- **Tus notas** («Mis notas») son privadas: solo tú puedes verlas. Las notas públicas que se ven como «Nota de la autora» solo las puede escribir la administradora.
+- **Los corazones del blog** se guardan unidos a tu cuenta para que no se cuenten dos veces.
+
+## Sugerencias
+
+Si envías una sugerencia o corrección, se guarda el texto, la página y, si lo escribes, un correo de contacto. Solo la administradora puede leerlas.
+
+## Lo que no se hace
+
+- No se venden ni se comparten tus datos con nadie.
+- No hay publicidad ni seguimiento entre sitios.
+- No se te envían correos salvo los necesarios para tu cuenta (confirmar el registro o cambiar la contraseña).
+
+## Borrar tus datos
+
+Para borrar tu cuenta y todo lo que tenga asociado (notas, corazones), escribe a [kanjigarden.notif@gmail.com](mailto:kanjigarden.notif@gmail.com) desde el correo de la cuenta. Si entraste con Google, también puedes quitarle el acceso a Kanji Garden en [tu cuenta de Google](https://myaccount.google.com/connections).
+`);
+
   escribirSiCambio(DATOS_ANALIZADOR, JSON.stringify(datosAnalizador));
   console.log(`Datos del analizador: ${Object.keys(datosAnalizador.k).length} kanjis, ${Object.keys(datosAnalizador.v).length} palabras, ${datosAnalizador.g.length} puntos gramaticales`);
 

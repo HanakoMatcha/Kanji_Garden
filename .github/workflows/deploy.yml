@@ -1044,7 +1044,8 @@ jobs:
                   const html = fs.readFileSync(p, "utf8");
                   if (!html.includes("</head>") || html.includes("static/kg/practicador.js")) continue;
                   // Firma en el pie, junto a "Created with Quartz vX © año".
-                  const conFirma = html.replace(/(<footer\b[^>]*>\s*<p>[\s\S]*?)(<\/p>)/, "$1" + firma + "$2");
+                  const raizPie = path.relative(path.dirname(p), "public").split(path.sep).join("/") || ".";
+                  const conFirma = html.replace(/(<footer\b[^>]*>\s*<p>[\s\S]*?)(<\/p>)/, "$1" + firma + " · <a href=\"" + raizPie + "/privacidad\">Privacidad</a>$2");
                   fs.writeFileSync(p, conFirma.replace("</head>", etiquetaPara(p) + "</head>"));
                   n++;
                 }
