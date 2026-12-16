@@ -22,6 +22,23 @@ SUPABASE_URL = "https://hkobulaglbllhosujlqz.supabase.co"
 UA = "KanjiGarden-Laboratorio/1.0 (personal Aozora Bunko reader)"
 
 
+def gaiji_unicode(alt):
+    """«※(「…」、第3水準1-87-71)» → el carácter Unicode (JIS X 0213), o None si no se puede."""
+    m = re.search(r"第[34]水準(\d)-(\d+)-(\d+)", alt or "")
+    if not m:
+        m2 = re.search(r"U\+([0-9A-Fa-f]{4,6})", alt or "")
+        return chr(int(m2.group(1), 16)) if m2 else None
+    men, ku, ten = (int(x) for x in m.groups())
+    b = bytes([0xA0 + ku, 0xA0 + ten])
+    if men == 2:
+        b = b"\x8f" + b
+    try:
+        c = b.decode("euc_jis_2004")
+        return c if c and "\ufffd" not in c else None
+    except UnicodeDecodeError:
+        return None
+
+
 def bajar(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60) as r:
         return r.read()
@@ -99,9 +116,16 @@ class Lector(HTMLParser):
         elif tag in ("rb", "rt", "rp") and self.ruby is not None:
             self.en = tag
         elif tag == "img" and "gaiji" in clase:
+            # 外字: si es un carácter de JIS X 0213 se pasa a Unicode (así se puede analizar);
+            # si no, se conserva la imagen de 青空文庫.
+            c = gaiji_unicode(a.get("alt", ""))
             seg = {"g": urllib.parse.urljoin(self.base, a.get("src", "")), "alt": a.get("alt", "")}
-            if self.ruby is not None and self.en == "rb":
-                self.ruby["rb"] += a.get("alt", "※")
+            if self.ruby is not None and self.en in ("rb", None):
+                self.ruby["rb"] += c or a.get("alt", "※")
+            elif self.titulo_cap is not None:
+                self.titulo_cap += c or "※"
+            elif c:
+                self.texto(c)
             else:
                 self.actual.append(seg)
 
@@ -174,7 +198,8 @@ def importar(card_url):
     lector.feed(texto)
     creditos = re.sub(r"\n{3,}", "\n\n", "".join(lector.creditos)).strip()
     return {
-        "card_url": card_url,
+        "fuente_url": card_url,
+        "tipo": "aozora",
         "titulo": lector.titulo.strip() or "(sin título)",
         "autor": lector.autor.strip(),
         "contenido": {"parrafos": lector.parrafos, "fuente": url_libro},
@@ -201,7 +226,7 @@ def main():
     import os
     clave = os.environ["SUPABASE_SECRET_KEY"]
     req = urllib.request.Request(
-        SUPABASE_URL + "/rest/v1/lab_libros?on_conflict=card_url",
+        SUPABASE_URL + "/rest/v1/lab_libros?on_conflict=fuente_url",
         data=json.dumps(libro, ensure_ascii=False).encode("utf-8"),
         method="POST",
         headers={"apikey": clave, "Authorization": "Bearer " + clave, "Content-Type": "application/json",
