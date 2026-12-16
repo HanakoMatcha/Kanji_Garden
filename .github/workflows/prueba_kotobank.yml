@@ -1,0 +1,23 @@
+name: prueba kotobank
+on: { push: { paths: [".github/workflows/prueba_kotobank.yml"] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+          curl -sL -A "$UA" "https://kotobank.jp/word/%E6%A9%9F%E5%AB%8C" -o w.html -w "word: %{http_code} %{url_effective}\n"
+          curl -sL -A "$UA" "https://kotobank.jp/search?q=%E3%81%94%E6%A9%9F%E5%AB%8C" -o s.html -w "search: %{http_code} %{url_effective}\n"
+          curl -sL -A "$UA" "https://kotobank.jp/word/%E6%9C%A8%E6%BC%8F%E3%82%8C%E6%97%A5" -o k.html -w "word2: %{http_code} %{url_effective}\n"
+          wc -c w.html s.html k.html
+          echo "== clases en word"; grep -oE 'class="[^"]+"' w.html | sort | uniq -c | sort -rn | head -40
+          echo "== estructura word"; python3 - <<'PY'
+          import re
+          h=open('w.html',encoding='utf-8').read()
+          for m in re.finditer(r'<(article|section|div|h2|h3|h1)[^>]*class="([^"]*(dictionary|description|ex|title|cXX)[^"]*)"[^>]*>', h):
+              print(m.start(), m.group(0)[:150])
+          i=h.find('<article'); print('--- article snippet:'); print(re.sub(r'\s+',' ',h[i:i+2500]))
+          s=open('s.html',encoding='utf-8').read()
+          print('--- search links:'); print(re.findall(r'href="(/word/[^"]+)"', s)[:10])
+          i=s.find('<section'); print(re.sub(r'\s+',' ',s[i:i+1200]))
+          PY
