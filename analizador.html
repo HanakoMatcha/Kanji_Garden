@@ -885,7 +885,7 @@
     var q = li.dataset.web, u = encodeURIComponent(q), caja = li.querySelector(".desc");
     var enl = function (h, t) { return '<a href="' + esc(h) + '" target="_blank" rel="noopener">' + esc(t) + " ↗</a>"; };
     caja.innerHTML = '<span class="jp">' + esc(q) + "</span>" +
-      enl("https://jisho.org/search/" + u, "Jisho") + enl("https://kotobank.jp/search?q=" + u, "コトバンク") +
+      enl("https://kotobank.jp/search?q=" + u, "コトバンク") +
       enl("https://translate.google.com/?sl=ja&tl=en&op=translate&text=" + u, "Google Translate") +
       '<a class="agregar" href="' + BASE + "/editor/?vocab=" + u + '" target="_blank" rel="noopener">+ Agregar al vocabulario</a>' +
       '<span data-trad class="nota">' + (navigator.onLine === false ? "Sin conexión: la traducción necesita internet." : "Traduciendo al inglés…") + "</span>";

@@ -122,7 +122,11 @@
       "</div>" +
       '<div class="kg-dic" data-dic hidden></div>';
     var prompt = search.querySelector(".search-prompt");
-    if (prompt) prompt.insertBefore(herr, input.nextSibling); else espacio.appendChild(herr);
+    // Quartz 5: la caja de texto y los resultados (.search-layout) son hermanos: el panel va entre ambos.
+    var layout = espacio.querySelector(":scope > .search-layout");
+    if (prompt) prompt.insertBefore(herr, input.nextSibling);
+    else if (layout) espacio.insertBefore(herr, layout);
+    else espacio.appendChild(herr);
     var $ = function (sel) { return herr.querySelector(sel); };
 
     // Escribe el kanji en la caja de Quartz y lanza su búsqueda.
@@ -312,7 +316,6 @@
       dic.hidden = false;
       dic.innerHTML =
         '<div class="kg-dic-fila"><span class="kg-dic-tit">Fuera del jardín</span>' +
-          enlace("https://jisho.org/search/" + u, "Jisho", "Diccionario japonés-inglés") +
           enlace("https://kotobank.jp/search?q=" + u, "コトバンク", "Diccionarios japoneses (monolingüe)") +
           enlace("https://translate.google.com/?sl=auto&tl=en&op=translate&text=" + u, "Google Translate", "Abrir en Google Translate") +
         "</div>" +
