@@ -58,8 +58,10 @@
   // ------------------------------------------------------------- sesión
   function refrescarSesion(sesion) {
     usuario = sesion ? sesion.user : null;
-    if (!usuario) { esAdmin = false; return Promise.resolve(); }
-    return sb.rpc("es_admin").then(function (r) { esAdmin = r.data === true; });
+    // El buscador (buscador_quartz.js) escucha "kg-admin" para mostrar sus herramientas de admin.
+    function avisar() { window.__kgAdmin = esAdmin; document.dispatchEvent(new Event("kg-admin")); }
+    if (!usuario) { esAdmin = false; avisar(); return Promise.resolve(); }
+    return sb.rpc("es_admin").then(function (r) { esAdmin = r.data === true; avisar(); });
   }
 
   // ------------------------------------------------------------- caja lateral

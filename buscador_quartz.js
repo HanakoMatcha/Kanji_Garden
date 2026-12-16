@@ -48,6 +48,15 @@
     ".kg-atajo { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 6px; margin-left: 4px; border: none; border-radius: 8px; background: none; color: var(--darkgray); cursor: pointer; }",
     ".kg-atajo:hover { color: var(--secondary); }",
     ".search.kg-con-atajo { display: flex; align-items: center; }",
+    // Panel de la admin: diccionarios y traducción de lo que se busca.
+    ".kg-dic { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--lightgray); font-size: 0.85rem; color: var(--darkgray); display: flex; flex-direction: column; gap: 6px; }",
+    ".kg-dic-fila { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }",
+    ".kg-dic-tit { font-weight: 700; color: var(--secondary); margin-right: 2px; }",
+    ".kg-dic a, .kg-dic button { font: inherit; font-size: 0.85rem; min-height: 32px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; text-decoration: none; }",
+    ".kg-dic a:hover, .kg-dic button:hover { border-color: var(--secondary); color: var(--secondary); }",
+    ".kg-dic .kg-dic-agregar { border-color: var(--secondary); color: var(--secondary); font-weight: 700; }",
+    ".kg-dic-trad { color: var(--dark); font-weight: 600; }",
+    ".kg-dic-nota { font-size: 0.78rem; color: var(--gray); }",
   ].join("\n");
   var estilo = document.createElement("style");
   estilo.setAttribute("data-persist", "");
@@ -55,14 +64,15 @@
   (document.head || document.documentElement).appendChild(estilo);
 
   // ------------------------------------------------------------------ datos compartidos
-  var jardin = null;
-  function cargarJardin() {
-    if (!jardin) jardin = fetch(base() + "/static/analizador.json")
+  var analizador = null;
+  function cargarAnalizador() {
+    if (!analizador) analizador = fetch(base() + "/static/analizador.json")
       .then(function (r) { return r.ok ? r.json() : {}; })
-      .then(function (d) { return (d && d.k) || {}; })
       .catch(function () { return {}; });
-    return jardin;
+    return analizador;
   }
+  function cargarJardin() { return cargarAnalizador().then(function (d) { return (d && d.k) || {}; }); }
+  function cargarVocab() { return cargarAnalizador().then(function (d) { return (d && d.v) || {}; }); }
   var radicales = null;
   function cargarRadicales() {
     if (!radicales) radicales = fetch(base() + "/static/buscador.json")
@@ -109,7 +119,8 @@
           '<label><input type="checkbox" data-solo-jardin> Solo kanji del jardín</label><span data-cuenta></span></div>' +
         '<div class="kg-rad-tabla jp" data-tabla></div>' +
         '<div class="kg-rad-res jp" data-res></div>' +
-      "</div>";
+      "</div>" +
+      '<div class="kg-dic" data-dic hidden></div>';
     var prompt = search.querySelector(".search-prompt");
     if (prompt) prompt.insertBefore(herr, input.nextSibling); else espacio.appendChild(herr);
     var $ = function (sel) { return herr.querySelector(sel); };
@@ -284,6 +295,63 @@
     });
     res.addEventListener("click", function (ev) { var b = ev.target.closest(".kg-cand"); if (b) escribir(b.dataset.c); });
     solo.addEventListener("change", function () { if (rad) actualizarRad(); });
+
+    // ---------------------------------------------------------------- diccionario (solo admin)
+    // notas.js avisa con el evento "kg-admin" y deja window.__kgAdmin = true/false.
+    // Con lo escrito en la caja: enlaces a diccionarios, traducción al inglés de Google y,
+    // si es japonés, un botón que abre el editor con la palabra nueva ya autocompletada.
+    var dic = $("[data-dic]"), dicTimer = 0, dicPet = 0, dicTexto = "";
+    var JAPONES = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u;
+    function enlace(href, txt, titulo) { return '<a href="' + esc(href) + '" target="_blank" rel="noopener" title="' + esc(titulo || "") + '">' + esc(txt) + " ↗</a>"; }
+    function actualizarDic() {
+      var q = input.value.trim();
+      if (!window.__kgAdmin || !q) { dic.hidden = true; dicTexto = ""; return; }
+      if (q === dicTexto && !dic.hidden) return;
+      dicTexto = q;
+      var id = ++dicPet, jp = JAPONES.test(q), u = encodeURIComponent(q);
+      dic.hidden = false;
+      dic.innerHTML =
+        '<div class="kg-dic-fila"><span class="kg-dic-tit">Fuera del jardín</span>' +
+          enlace("https://jisho.org/search/" + u, "Jisho", "Diccionario japonés-inglés") +
+          enlace("https://kotobank.jp/search?q=" + u, "コトバンク", "Diccionarios japoneses (monolingüe)") +
+          enlace("https://translate.google.com/?sl=auto&tl=en&op=translate&text=" + u, "Google Translate", "Abrir en Google Translate") +
+        "</div>" +
+        '<div class="kg-dic-fila" data-trad><span class="kg-dic-nota">' + (navigator.onLine === false ? "Sin conexión: la traducción necesita internet." : "Traduciendo al inglés…") + "</span></div>";
+      cargarVocab().then(function (v) {
+        if (id !== dicPet || !jp) return;
+        var fila = document.createElement("div");
+        fila.className = "kg-dic-fila";
+        fila.innerHTML = v[q]
+          ? '<span class="kg-dic-nota">✓ «' + esc(q) + '» ya está en tu vocabulario.</span>'
+          : '<a class="kg-dic-agregar" href="' + base() + "/editor/?vocab=" + u + '" target="_blank" rel="noopener" data-router-ignore>+ Agregar al vocabulario</a>';
+        dic.appendChild(fila);
+      });
+      if (navigator.onLine === false) return;
+      fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=" + u)
+        .then(function (r) { if (!r.ok) throw new Error("Google respondió " + r.status); return r.json(); })
+        .then(function (d) {
+          var t = ((d && d[0]) || []).map(function (p) { return p[0] || ""; }).join("").trim();
+          if (!t) throw new Error("sin traducción");
+          return t;
+        })
+        .then(function (t) {
+          if (id !== dicPet) return;
+          var caja = dic.querySelector("[data-trad]");
+          caja.innerHTML = '<span class="kg-dic-tit">EN</span><span class="kg-dic-trad">' + esc(t) + '</span><button type="button" data-copiar>Copiar</button>';
+          caja.querySelector("[data-copiar]").addEventListener("click", function (ev) {
+            var b = ev.currentTarget;
+            var hecho = function () { b.textContent = "✓ Copiado"; setTimeout(function () { b.textContent = "Copiar"; }, 1500); };
+            if (navigator.clipboard) navigator.clipboard.writeText(t).then(hecho, function () { b.textContent = "No se pudo copiar"; });
+            else { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); hecho(); } catch (e) {} a.remove(); }
+          });
+        })
+        .catch(function (e) {
+          if (id !== dicPet) return;
+          dic.querySelector("[data-trad]").innerHTML = '<span class="kg-dic-nota">No se pudo traducir (' + esc(e.message) + "). Usa el enlace de Google Translate.</span>";
+        });
+    }
+    input.addEventListener("input", function () { clearTimeout(dicTimer); dicTimer = setTimeout(actualizarDic, 700); });
+    document.addEventListener("kg-admin", function () { dicTexto = ""; actualizarDic(); });
 
     // Al abrir el buscador, recupera el último modo usado (y reajusta el lienzo).
     new MutationObserver(function () {

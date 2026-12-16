@@ -278,6 +278,9 @@
     return sb.rpc("es_admin").then(function (a) {
       if (a.data !== true) return aviso("Esta página es solo para administradoras del jardín.", true);
       activarPublicar();
+      // ?vocab=palabra (botón «+ Agregar al vocabulario» del buscador del jardín).
+      var nuevaVocab = new URLSearchParams(location.search).get("vocab");
+      if (nuevaVocab) { history.replaceState(null, "", location.pathname); irAVocab(nuevaVocab.trim()); return; }
       pintar();
       buscar();
     });
@@ -440,6 +443,25 @@
       pintarLista();
       abrir(f || null, f ? null : { Kanji: c });
       if (f) pintarLista();
+    });
+  }
+
+  // Abre una palabra en Vocabulario: la existente o una nueva ya autocompletada (kana y traducciones).
+  function irAVocab(p) {
+    estado.tabla = "vocabulario"; estado.filtro = p; estado.actual = null; estado.sucio = false;
+    pintar();
+    info.textContent = "Buscando…";
+    sb.from("vocabulario").select("*").eq("日本語", p).limit(5).then(function (r) {
+      if (r.error) { info.textContent = "Error: " + r.error.message; return; }
+      var filas = r.data || [];
+      estado.filas = filas; estado.hayMas = false;
+      info.textContent = filas.length ? "«" + p + "» ya está en el vocabulario." : "«" + p + "» es nueva: revisa lo autocompletado y guarda.";
+      pintarLista();
+      abrir(filas[0] || null, filas.length ? null : { "日本語": p });
+      if (!filas.length) {
+        var auto = Array.prototype.find.call(ficha.querySelectorAll("button"), function (b) { return b.textContent.indexOf("Autocompletar") >= 0; });
+        if (auto) auto.click();
+      }
     });
   }
 
