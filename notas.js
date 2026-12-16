@@ -180,6 +180,8 @@
     });
   }
 
+  var ICONO_GOOGLE = '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+
   function abrirLogin() {
     var email = el("input", { type: "email", placeholder: "email", autocomplete: "email", required: "" });
     var clave = el("input", { type: "password", placeholder: "contraseña (mín. 6)", autocomplete: "current-password", required: "", minlength: "6" });
@@ -217,7 +219,20 @@
       };
     }
 
+    // Entrar con Google: Supabase manda a Google y vuelve a esta misma página con la sesión.
+    // Si el correo de Google ya tenía cuenta (y estaba confirmado), es la misma cuenta.
+    var conGoogle = el("button", { type: "button", class: "kg-google", onclick: function () {
+      conGoogle.disabled = true;
+      aviso.textContent = "Abriendo Google…";
+      marcarActividadAhora(); // si no, al volver podría contar como sesión inactiva y cerrarse
+      sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } })
+        .then(function (r) { if (r.error) { conGoogle.disabled = false; aviso.textContent = r.error.message; } });
+    } });
+    conGoogle.innerHTML = ICONO_GOOGLE + "<span>Entrar con Google</span>";
+
     var form = el("form", { class: "kg-form", onsubmit: enviar(false) }, [
+      conGoogle,
+      el("div", { class: "kg-separador", texto: "o con tu email" }),
       email, clave,
       el("div", { class: "kg-cuenta-botones" }, [
         el("button", { type: "submit", class: "kg-btn", texto: "Entrar" }),
@@ -664,6 +679,10 @@
     ".kg-form input,#kg-notas textarea{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--lightgray);" +
     "background:rgba(255,255,255,.03);color:var(--dark);box-sizing:border-box;width:100%}" +
     ".kg-form .kg-enlace{align-self:flex-start;font-size:.8rem}" +
+    ".kg-google{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid #dadce0;background:#fff;color:#1f1f1f;font:inherit;font-weight:600;cursor:pointer}" +
+    ".kg-google:hover{background:#f7f8f8}.kg-google:disabled{opacity:.6;cursor:default}" +
+    ".kg-separador{display:flex;align-items:center;gap:10px;font-size:.78rem;color:var(--gray)}" +
+    ".kg-separador::before,.kg-separador::after{content:'';flex:1;border-top:1px solid var(--lightgray)}" +
     ".kg-aviso{margin:0;font-size:.85rem;color:var(--gray);min-height:1em}" +
     ".kg-lista{display:flex;flex-direction:column;gap:8px;margin-top:12px}" +
     ".kg-lista-item{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--lightgray);" +
