@@ -30,7 +30,7 @@ jobs:
             const d=s=>s?s.slice(0,16).replace("T"," "):"nunca";
             u.sort((x,y)=>x.created_at<y.created_at?-1:1);
             console.log("Cuentas: "+u.length+"  (confirmadas: "+u.filter(x=>x.email_confirmed_at).length+")");
-            console.log("#  | alta (UTC)        | última entrada    | confirmada | proveedor | notas | admin");
+            console.log("#  | alta (UTC)        | última entrada    | confirmada | proveedores    | notas | admin");
             u.forEach((x,i)=>console.log([String(i+1).padEnd(2),d(x.created_at).padEnd(17),d(x.last_sign_in_at).padEnd(17),
-              (x.email_confirmed_at?"sí":"no").padEnd(10),((x.app_metadata||{}).provider||"?").padEnd(9),String(n[x.id]||0).padEnd(5),a.has(x.id)?"sí":""].join(" | ")));
+              (x.email_confirmed_at?"sí":"no").padEnd(10),(((x.app_metadata||{}).providers||[(x.app_metadata||{}).provider||"?"]).join("+")).padEnd(14),String(n[x.id]||0).padEnd(5),a.has(x.id)?"sí":""].join(" | ")));
           '
