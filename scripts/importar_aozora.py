@@ -19,7 +19,7 @@ import urllib.request
 from html.parser import HTMLParser
 
 SUPABASE_URL = "https://hkobulaglbllhosujlqz.supabase.co"
-UA = "KanjiGarden-Laboratorio/1.0 (importador personal de 青空文庫)"
+UA = "KanjiGarden-Laboratorio/1.0 (personal Aozora Bunko reader)"
 
 
 def bajar(url):
