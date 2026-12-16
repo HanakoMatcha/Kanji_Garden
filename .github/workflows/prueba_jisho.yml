@@ -1,0 +1,10 @@
+name: prueba jisho
+on: { push: { paths: [".github/workflows/prueba_jisho.yml"] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -s -D - -o cuerpo.json -H "Origin: https://hanakomatcha.github.io" "https://jisho.org/api/v1/search/words?keyword=%E6%9C%A8%E6%BC%8F%E3%82%8C%E6%97%A5" | grep -iE "^HTTP|access-control|content-type"
+          head -c 400 cuerpo.json; echo
+          curl -s -D - -o /dev/null -H "Origin: https://hanakomatcha.github.io" "https://kotobank.jp/search?q=%E6%9C%A8%E6%BC%8F%E3%82%8C%E6%97%A5" | grep -iE "^HTTP|access-control|x-frame|frame-ancestors"
