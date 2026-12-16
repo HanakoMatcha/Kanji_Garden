@@ -302,10 +302,22 @@
 
     // ---------------------------------------------------------------- diccionario (solo admin)
     // notas.js avisa con el evento "kg-admin" y deja window.__kgAdmin = true/false.
-    // Con lo escrito en la caja: enlaces a diccionarios, traducción al inglés de Google y,
+    // Con lo escrito en la caja: enlaces a diccionarios, traducción al inglés de Google, la
+    // definición en japonés (diccionario_ja.js: ウィクショナリー) y,
     // si es japonés, un botón que abre el editor con la palabra nueva ya autocompletada.
     var dic = $("[data-dic]"), dicTimer = 0, dicPet = 0, dicTexto = "";
     var JAPONES = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u;
+    var dicCargado = null;
+    function cargarDiccionario() {
+      if (window.KGDiccionario) return Promise.resolve();
+      if (!dicCargado) dicCargado = new Promise(function (ok, mal) {
+        var sc = document.createElement("script");
+        sc.src = base() + "/static/kg/diccionario_ja.js"; sc.onload = ok;
+        sc.onerror = function () { dicCargado = null; mal(new Error("sin diccionario")); };
+        document.head.appendChild(sc);
+      });
+      return dicCargado;
+    }
     function enlace(href, txt, titulo) { return '<a href="' + esc(href) + '" target="_blank" rel="noopener" title="' + esc(titulo || "") + '">' + esc(txt) + " ↗</a>"; }
     function actualizarDic() {
       var q = input.value.trim();
@@ -320,6 +332,12 @@
           enlace("https://translate.google.com/?sl=auto&tl=en&op=translate&text=" + u, "Google Translate", "Abrir en Google Translate") +
         "</div>" +
         '<div class="kg-dic-fila" data-trad><span class="kg-dic-nota">' + (navigator.onLine === false ? "Sin conexión: la traducción necesita internet." : "Traduciendo al inglés…") + "</span></div>";
+      if (jp) {
+        var def = document.createElement("div");
+        dic.appendChild(def);
+        cargarDiccionario().then(function () { window.KGDiccionario.pintar(def, q, function () { return id === dicPet; }); },
+          function () { def.textContent = "No se pudo cargar el diccionario japonés."; });
+      }
       cargarVocab().then(function (v) {
         if (id !== dicPet || !jp) return;
         var fila = document.createElement("div");
@@ -327,7 +345,8 @@
         fila.innerHTML = v[q]
           ? '<span class="kg-dic-nota">✓ «' + esc(q) + '» ya está en tu vocabulario.</span>'
           : '<a class="kg-dic-agregar" href="' + base() + "/editor/?vocab=" + u + '" target="_blank" rel="noopener" data-router-ignore>+ Agregar al vocabulario</a>';
-        dic.appendChild(fila);
+        var trad = dic.querySelector("[data-trad]");
+        trad.parentNode.insertBefore(fila, trad.nextSibling);
       });
       if (navigator.onLine === false) return;
       fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=" + u)
