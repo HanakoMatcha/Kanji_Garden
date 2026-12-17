@@ -191,6 +191,8 @@
   .creditos { white-space: pre-line; font-size: 0.78rem; color: var(--gray); border-top: 1px solid var(--lightgray); padding-top: 10px; margin-top: 18px; }
 
   @media (max-width: 800px) {
+    .lista-faltan li { flex-wrap: wrap; row-gap: 4px; }
+    .lista-faltan .estados { flex-basis: 100%; }
     .barra .titulo { max-width: 100%; flex-basis: 100%; }
     .flecha { width: 34px; height: 64px; }
     .panel { top: auto; height: 72vh; width: 100vw; border-left: 0; border-top: 1px solid var(--lightgray); border-radius: 14px 14px 0 0; }
@@ -357,6 +359,13 @@
     Array.prototype.forEach.call(caja.children, function (x) { x.setAttribute("aria-pressed", String(+x.dataset.estado === e)); });
     ponerEstado(clave, e).then(function () { if (L) { reclasificar(L); repintarMarcas(); } })
       .catch(function (err) { alert("No se pudo guardar tu avance: " + err.message); });
+  });
+  // Avance marcado dentro del analizador (iframe del panel).
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (ev.origin !== location.origin || !d || d.kg !== "avance") return;
+    if (d.estado) AVANCE[d.clave] = d.estado; else delete AVANCE[d.clave];
+    if (L) { reclasificar(L); repintarMarcas(); }
   });
   // Sugerir al jardín (nivel laboratorio): va al buzón de sugerencias de la admin.
   function sugerir(que, w, frase) {
@@ -1003,7 +1012,7 @@
   function nombreSeguro(x) { return String(x).normalize("NFC").replace(/[\/\\?%*:|"<>#&\s]/g, "_"); }
   function accionesJardin(que, w, i) {
     // que: "vocab" | "kanji". Admin: agregar. Laboratorio: sugerir.
-    if (esAdmin()) return '<a class="btn prim" href="' + BASE + "/editor/?" + que + "=" + encodeURIComponent(w) + '" target="_blank" rel="noopener">+ Agregar ' + (que === "kanji" ? "kanji" : "al vocabulario") + "</a>";
+    if (esAdmin()) return '<a class="btn prim" href="' + BASE + "/editor/?" + que + "=" + encodeURIComponent(w) + '" target="_blank" rel="noopener">➕ Agregar ' + (que === "kanji" ? "kanji" : "al jardín") + "</a>";
     return '<button class="btn" type="button" data-sugerir="' + que + '" data-w="' + esc(w) + '" data-i="' + i + '">Sugerir al jardín</button>';
   }
   function tarjetaPalabra(w, tipo, i) {

@@ -80,7 +80,7 @@
   /* Fila de bloques de la frase */
   .bloques { display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: flex-end; }
   .bloque {
-    display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+    position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
     padding: 6px 10px 5px; border-radius: 10px; border: 1px solid var(--lightgray);
     border-bottom: 3px solid var(--color, var(--gray)); background: var(--panel); cursor: pointer;
     font: inherit; color: inherit; box-shadow: var(--sombra);
@@ -150,6 +150,15 @@
   body.kg-lab .tarjeta li.web { display: flex; }
   .web a.agregar { display: none; }
   body.kg-admin .web a.agregar { display: inline-flex; }
+  /* ➕ en los bloques que aún no están en el jardín (solo admin) */
+  body.kg-admin .bloque.falta::after { content: "➕"; position: absolute; top: -9px; right: -7px; font-size: 0.8rem; line-height: 1;
+    background: var(--light); border-radius: 50%; padding: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  .tarjeta li.avance { display: none; }
+  body.kg-sesion .tarjeta li.avance { display: flex; }
+  .avance .desc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .avance .estados { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .avance .estados button { font: inherit; font-size: 0.8rem; min-height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; }
+  .avance .estados button[aria-pressed="true"] { background: var(--secondary); border-color: var(--secondary); color: var(--light); font-weight: 700; }
   .web .desc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .web a, .web button { font: inherit; font-size: 0.8rem; min-height: 30px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: 6px; border: 1px solid var(--lightgray); background: transparent; color: var(--darkgray); cursor: pointer; text-decoration: none; }
   .web a:hover, .web button:hover { border-color: var(--secondary); color: var(--secondary); }
@@ -738,17 +747,19 @@
     $("bloques").innerHTML = res.grupos.map(function (g, gi) {
       var sup = g.toks.map(function (t) { return furigana(S(t), lectura(t)); }).join("");
       if (g.punt) return '<span class="bloque punt"><span class="superficie">' + sup + "</span></span>";
-      return '<button type="button" class="bloque" data-g="' + gi + '" style="--color:' + g.tipo.color + '">' +
+      var falta = g.tipo.id !== "part" && !vocabGrupo(g) && palabraGrupo(g);
+      return '<button type="button" class="bloque' + (falta ? " falta" : "") + '" data-g="' + gi + '"' + (falta ? ' title="«' + esc(falta) + '» no está en el jardín"' : "") + ' style="--color:' + g.tipo.color + '">' +
         '<span class="superficie">' + sup + '</span><span class="romaji">' + esc(g.romaji) + '</span><span class="tipo">' + esc(g.tipo.es) + "</span></button>";
     }).join("");
     pintarArbol();
+    setTimeout(cargarMiAvance, 0);
     // Tarjetas
     $("detalle").innerHTML = res.grupos.map(function (g, gi) {
       if (g.punt) return "";
       var sup = g.toks.map(S).join(""), lineas = [];
       var voc = vocabGrupo(g);
       var web = !voc && g.tipo.id !== "part" ? palabraGrupo(g) : "";
-      if (web) lineas.push('<li class="web" data-web="' + esc(web) + '"><span class="pieza">🌐</span><span class="desc"><span class="nota">«<span class="jp">' + esc(web) + '</span>» no está en el jardín</span><button type="button" data-buscar-web>Buscar en internet</button></span></li>');
+      if (web) lineas.push('<li class="web" data-web="' + esc(web) + '"><span class="pieza">🌐</span><span class="desc"><span class="nota">«<span class="jp">' + esc(web) + '</span>» no está en el jardín</span><button type="button" data-buscar-web>Buscar en internet</button><a class="agregar" href="' + BASE + "/editor/?vocab=" + encodeURIComponent(web) + '" target="_blank" rel="noopener">➕ Agregar al jardín</a></span></li>');
       if (voc) lineas.push('<li><span class="pieza">語</span><span class="desc"><a class="enlace" href="' + esc(url.vocab(voc.palabra)) + '">' + esc(voc.palabra) + "</a>" + (voc.d[0] ? " (" + esc(voc.d[0]) + ")" : "") + (voc.d[1] ? " · " + esc(voc.d[1]) : "") + "</span></li>");
       if (g.tipo.id === "part" && !g.cita) {
         var gp = buscarGramatica([sup]);
@@ -775,8 +786,12 @@
         var comps = k && k[3] && k[3].length ? " · " + k[3].map(function (x) { return '<a class="enlace jp" href="' + esc(url.comp(x)) + '">' + esc(x) + "</a>"; }).join(" ") : "";
         lineas.push('<li class="kan"><span class="pieza jp">' + (k ? '<a class="enlace" href="' + esc(url.kanji(c)) + '">' + esc(c) + "</a>" : esc(c)) + '</span><span class="desc">' +
           (k ? esc(k[0] || "") + (k[1] ? ' <span class="etq">on ' + esc(k[1]) + "</span>" : "") + (k[2] ? ' <span class="etq">kun ' + esc(k[2]) + "</span>" : "") + (k[4] ? ' <span class="etq">' + esc(k[4]) + "</span>" : "") + comps
-            : 'aún no está en el jardín <a class="solo-admin agregar-kanji" href="' + BASE + "/editor/?kanji=" + encodeURIComponent(c) + '" target="_blank" rel="noopener">+ Agregar kanji</a>') + "</span></li>");
+            : 'aún no está en el jardín <a class="solo-admin agregar-kanji" href="' + BASE + "/editor/?kanji=" + encodeURIComponent(c) + '" target="_blank" rel="noopener">➕ Agregar kanji</a>') + "</span></li>");
       });
+      // Mi avance (personal, con sesión): distinto del ➕, que agrega la palabra al jardín para todos.
+      var miPalabra = g.tipo.id !== "part" ? (voc ? voc.palabra : palabraGrupo(g)) : "";
+      if (miPalabra) lineas.push('<li class="avance"><span class="pieza">🌸</span><span class="desc"><span class="nota">Mi avance</span>' +
+        '<span class="estados" data-clave="v:' + esc(miPalabra) + '"><button type="button" data-estado="0">🌱 Nuevo</button><button type="button" data-estado="1">🌿 Aprendiendo</button><button type="button" data-estado="2">🌸 Lo sé</button></span></span></li>');
       return '<article class="tarjeta" id="bloque-' + gi + '" style="--color:' + g.tipo.color + '"><div class="cab"><span class="superficie jp">' +
         g.toks.map(function (t) { return furigana(S(t), lectura(t)); }).join("") + '</span><span class="romaji">' + esc(g.romaji) + '</span><span class="tipo">' + esc(g.tipo.es) + "</span></div><ul>" + lineas.join("") + "</ul></article>";
     }).join("");
@@ -837,7 +852,7 @@
   window.addEventListener("popstate", function () { ejecutar(fraseDeUrl()); });
   // ------------------------------------------------------------------ solo admin: buscar fuera
   // Si hay sesión guardada (la misma del jardín), se pregunta a Supabase si es admin.
-  // Solo entonces se ven las líneas 🌐 de las tarjetas (CSS: body.kg-lab .web; «+ Agregar», solo body.kg-admin).
+  // Solo entonces se ven las líneas 🌐 de las tarjetas (CSS: body.kg-lab .web; «➕ Agregar», solo body.kg-admin).
   (function () {
     var hay = false;
     try { for (var i = 0; i < localStorage.length; i++) if (/^sb-.*-auth-token$/.test(localStorage.key(i))) hay = true; } catch (e) {}
@@ -848,6 +863,8 @@
       var sb = window.supabase.createClient("https://hkobulaglbllhosujlqz.supabase.co", "sb_publishable_d0cqVe9TfmyatIiJI4I6ZQ_5ICIs5d9");
       sb.auth.getSession().then(function (r) {
         if (!r.data || !r.data.session) return;
+        SB = sb; MI_ID = r.data.session.user.id;
+        document.body.classList.add("kg-sesion"); cargarMiAvance();
         // Nivel laboratorio: diccionarios y traducción. Admin: además, agregar al jardín.
         return sb.rpc("mi_nivel").then(function (a) {
           var n = a.error ? null : a.data;
@@ -861,6 +878,33 @@
     };
     document.head.appendChild(s);
   })();
+
+  // ------------------------------------------------------------------ mi avance (tabla progreso)
+  // 🌱/🌿/🌸 es personal: «la sé», «la estoy aprendiendo». No toca el jardín.
+  var SB = null, MI_ID = null;
+  function cargarMiAvance() {
+    if (!SB) return;
+    var cajas = document.querySelectorAll(".avance .estados"); if (!cajas.length) return;
+    var claves = Array.from(new Set(Array.prototype.map.call(cajas, function (c) { return c.dataset.clave; })));
+    SB.from("progreso").select("clave,estado").eq("user_id", MI_ID).in("clave", claves).then(function (r) {
+      var est = {}; (r.data || []).forEach(function (x) { est[x.clave] = x.estado; });
+      cajas.forEach(function (c) { marcarEstado(c, est[c.dataset.clave] || 0); });
+    });
+  }
+  function marcarEstado(caja, e) { Array.prototype.forEach.call(caja.children, function (x) { x.setAttribute("aria-pressed", String(+x.dataset.estado === e)); }); }
+  $("detalle").addEventListener("click", function (ev) {
+    var b = ev.target.closest(".avance [data-estado]"); if (!b || !SB) return;
+    var caja = b.closest(".estados"), clave = caja.dataset.clave, e = +b.dataset.estado;
+    // La misma palabra puede salir en varias tarjetas: se marcan todas.
+    document.querySelectorAll('.avance .estados[data-clave="' + CSS.escape(clave) + '"]').forEach(function (c) { marcarEstado(c, e); });
+    var q = e ? SB.from("progreso").upsert({ user_id: MI_ID, clave: clave, estado: e }, { onConflict: "user_id,clave" })
+      : SB.from("progreso").delete().eq("user_id", MI_ID).eq("clave", clave);
+    q.then(function (r) {
+      if (r.error) { alert("No se pudo guardar tu avance: " + r.error.message); return; }
+      // Dentro del Laboratorio: que el libro se vuelva a marcar al momento.
+      if (window.parent !== window) window.parent.postMessage({ kg: "avance", clave: clave, estado: e }, location.origin);
+    });
+  });
 
   function traducirEn(q) {
     return fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=en&dt=t&q=" + encodeURIComponent(q))
@@ -916,7 +960,7 @@
     caja.innerHTML = '<span class="jp">' + esc(q) + "</span>" +
       enl("https://kotobank.jp/search?q=" + u, "コトバンク") +
       enl("https://translate.google.com/?sl=ja&tl=en&op=translate&text=" + u, "Google Translate") +
-      '<a class="agregar" href="' + BASE + "/editor/?vocab=" + u + '" target="_blank" rel="noopener">+ Agregar al vocabulario</a>' +
+      '<a class="agregar" href="' + BASE + "/editor/?vocab=" + u + '" target="_blank" rel="noopener">➕ Agregar al jardín</a>' +
       '<span data-trad class="nota">' + (navigator.onLine === false ? "Sin conexión: la traducción necesita internet." : "Traduciendo al inglés…") + "</span>";
     if (navigator.onLine === false) return;
     var def = document.createElement("div");

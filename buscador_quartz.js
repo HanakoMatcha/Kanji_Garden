@@ -344,7 +344,7 @@
         fila.className = "kg-dic-fila";
         fila.innerHTML = v[q]
           ? '<span class="kg-dic-nota">✓ «' + esc(q) + '» ya está en tu vocabulario.</span>'
-          : '<a class="kg-dic-agregar" href="' + base() + "/editor/?vocab=" + u + '" target="_blank" rel="noopener" data-router-ignore>+ Agregar al vocabulario</a>';
+          : '<a class="kg-dic-agregar" href="' + base() + "/editor/?vocab=" + u + '" target="_blank" rel="noopener" data-router-ignore>➕ Agregar al jardín</a>';
         var trad = dic.querySelector("[data-trad]");
         trad.parentNode.insertBefore(fila, trad.nextSibling);
       });
