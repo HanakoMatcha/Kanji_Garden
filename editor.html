@@ -99,6 +99,11 @@
   .pendientes .pend .desde a { color: var(--secondary); text-decoration: none; }
   .pendientes .pend .desde a:hover { text-decoration: underline; }
   .pendientes .pend.hecho { opacity: .55; }
+  .usuarios .buscar-usuario { width: 100%; max-width: 420px; margin: 4px 0 12px; }
+  .usuarios .nivel { font-size: .8rem; font-weight: 700; min-width: 8.5em; color: var(--gray); }
+  .usuarios .nivel-admin .nivel { color: var(--tertiary); }
+  .usuarios .nivel-superusuario .nivel { color: var(--secondary); }
+  .usuarios .desde b { color: var(--dark); font-weight: 600; }
   .pendientes .pend.hecho .principal::after { content: " ✓"; font-size: .9rem; color: var(--secondary); }
 </style>
 <!-- Colores y estética de cuaderno del blog (los mismos que el sitio): para la vista previa. -->
@@ -334,7 +339,15 @@
   function pintar() {
     app.innerHTML = "";
     var pestanas = el("div", { class: "pestanas", role: "tablist" });
-    Object.keys(TABLAS).concat("pendientes").forEach(function (t) {
+    Object.keys(TABLAS).concat("pendientes", "usuarios").forEach(function (t) {
+      if (t === "usuarios") {
+        pestanas.appendChild(el("button", {
+          type: "button", role: "tab", "aria-selected": String(estado.tabla === t), texto: "👥 Usuarios",
+          title: "Cuentas y niveles de acceso",
+          onclick: function () { if (estado.sucio && !confirm("Tienes cambios sin guardar. ¿Salir de todos modos?")) return; estado.tabla = t; estado.actual = null; estado.sucio = false; pintar(); }
+        }));
+        return;
+      }
       if (t === "pendientes") {
         var bp = el("button", {
           type: "button", role: "tab", "aria-selected": String(estado.tabla === t), texto: "⚠ Pendientes",
@@ -357,6 +370,7 @@
       }
     });
     if (estado.tabla === "pendientes") { app.appendChild(pestanas); pintarPendientes(); return; }
+    if (estado.tabla === "usuarios") { app.appendChild(pestanas); pintarUsuarios(); return; }
     entrada = el("input", { type: "search", placeholder: "Buscar en " + TABLAS[estado.tabla].nombre.toLowerCase() + "…", value: estado.filtro });
     var temporizador;
     entrada.addEventListener("input", function () {
@@ -491,6 +505,64 @@
     }).catch(function (e) {
       caja.innerHTML = "";
       caja.appendChild(el("p", { class: "info", texto: "Aún no hay lista de pendientes (se genera al publicar el jardín): " + e.message }));
+    });
+  }
+
+  // ------------------------------------------------------------- usuarios y niveles
+  // admin (tú): todo · superusuario: notas, avance y Laboratorio, sin escribir en el corpus
+  // (las reglas de Supabase lo impiden) · usuario: sus notas y su avance.
+  var NIVELES = { admin: "✿ Admin", superusuario: "★ Superusuario", usuario: "Usuario" };
+  function pintarUsuarios() {
+    var caja = el("div", { class: "pendientes usuarios" }, [el("p", { class: "info", texto: "Cargando cuentas…" })]);
+    app.appendChild(caja);
+    sb.rpc("admin_usuarios").then(function (r) {
+      caja.innerHTML = "";
+      if (r.error) {
+        caja.appendChild(el("p", { class: "info", texto: "No se pudieron leer las cuentas: " + r.error.message + ". ¿Ejecutaste la última versión de supabase/laboratorio.sql?" }));
+        return;
+      }
+      var filas = r.data || [];
+      var filtro = el("input", { type: "search", placeholder: "Buscar por correo…", class: "buscar-usuario" });
+      var resumen = el("p", { class: "info" });
+      caja.appendChild(resumen);
+      caja.appendChild(filtro);
+      var lista = el("div");
+      caja.appendChild(lista);
+      var fecha = function (f) { return f ? new Date(f).toLocaleDateString() : "nunca"; };
+      function dibujar() {
+        lista.innerHTML = "";
+        var cuenta = { admin: 0, superusuario: 0, usuario: 0 };
+        filas.forEach(function (u) { cuenta[u.nivel]++; });
+        resumen.textContent = filas.length + " cuentas · " + cuenta.superusuario + " superusuarios · " + cuenta.usuario + " usuarios. " +
+          "Superusuario: 🧪 Laboratorio, sus notas y su avance; puede sugerir palabras, pero no agregarlas al jardín.";
+        var q = filtro.value.trim().toLowerCase();
+        filas.filter(function (u) { return !q || String(u.email || "").toLowerCase().indexOf(q) >= 0; }).forEach(function (u) {
+          var accion = null;
+          if (u.nivel !== "admin") accion = el("button", {
+            type: "button", class: "btn", texto: u.nivel === "superusuario" ? "Quitar superusuario" : "★ Hacer superusuario",
+            onclick: function () {
+              var si = u.nivel !== "superusuario";
+              if (!si && !confirm("¿Quitar el acceso al Laboratorio a " + u.email + "? Sus notas y su avance se conservan.")) return;
+              this.disabled = true;
+              sb.rpc("admin_superusuario", { usuario: u.id, si: si }).then(function (x) {
+                if (x.error) { alert("No se pudo: " + x.error.message); }
+                else u.nivel = si ? "superusuario" : "usuario";
+                dibujar();
+              });
+            }
+          });
+          lista.appendChild(el("div", { class: "pend usuario nivel-" + u.nivel }, [
+            el("span", { class: "nivel", texto: NIVELES[u.nivel] || u.nivel }),
+            el("span", { class: "desde" }, [
+              el("b", { texto: u.email || "(sin correo)" }), el("br"),
+              "Desde " + fecha(u.creada) + " · último acceso " + fecha(u.ultimo_acceso) + " · " + u.notas + " notas · " + u.avance + " palabras en su avance"
+            ]),
+            accion
+          ]));
+        });
+      }
+      filtro.addEventListener("input", dibujar);
+      dibujar();
     });
   }
 

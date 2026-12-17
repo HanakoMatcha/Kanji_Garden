@@ -4,10 +4,11 @@
 --
 -- Tres niveles:
 --   admin        (tabla admins)         todo: editor, agregar al jardín, dar acceso
---   laboratorio  (tabla lectores_lab)   biblioteca, lector, mapa, cuadernos y notas propias, sugerir
+--   superusuario (tabla lectores_lab;  biblioteca, lector, mapa, cuadernos y notas propias, sugerir;
+--                 nivel 'laboratorio')  no escribe en el corpus (kanji, vocabulario, gramática)
 --   público      (cualquier cuenta)     notas en las fichas y su propio avance
 --
--- Dar acceso al Laboratorio a alguien (en el SQL Editor de Supabase):
+-- Dar o quitar el nivel superusuario: Editor → «👥 Usuarios». O en el SQL Editor de Supabase:
 --   insert into public.lectores_lab (user_id) select id from auth.users where email = 'correo@ejemplo.com';
 -- Quitarlo:
 --   delete from public.lectores_lab where user_id = (select id from auth.users where email = 'correo@ejemplo.com');
@@ -225,3 +226,44 @@ $$;
 
 revoke all on function public.importar_libro(text) from public, anon;
 grant execute on function public.importar_libro(text) to authenticated;
+
+-- ---------------------------------------------------------------
+-- Panel «Usuarios» del Editor (solo admin): ver las cuentas y dar o quitar el nivel
+-- superusuario (= acceso al Laboratorio). Los superusuarios no escriben en el corpus.
+-- ---------------------------------------------------------------
+drop function if exists public.admin_usuarios();
+create function public.admin_usuarios()
+returns table (id uuid, email text, creada timestamptz, ultimo_acceso timestamptz,
+               nivel text, notas bigint, avance bigint)
+language plpgsql stable security definer set search_path = public, auth
+as $$
+begin
+  if not public.es_admin() then raise exception 'Solo la admin puede ver las cuentas'; end if;
+  return query
+    select u.id, u.email::text, u.created_at, u.last_sign_in_at,
+           case when exists (select 1 from public.admins a where a.user_id = u.id) then 'admin'
+                when exists (select 1 from public.lectores_lab l where l.user_id = u.id) then 'superusuario'
+                else 'usuario' end,
+           (select count(*) from public.notas n where n.user_id = u.id),
+           (select count(*) from public.progreso p where p.user_id = u.id)
+    from auth.users u
+    order by u.last_sign_in_at desc nulls last;
+end $$;
+revoke all on function public.admin_usuarios() from public, anon;
+grant execute on function public.admin_usuarios() to authenticated;
+
+drop function if exists public.admin_superusuario(uuid, boolean);
+create function public.admin_superusuario(usuario uuid, si boolean)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.es_admin() then raise exception 'Solo la admin puede cambiar niveles'; end if;
+  if si then
+    insert into public.lectores_lab (user_id) values (usuario) on conflict (user_id) do nothing;
+  else
+    delete from public.lectores_lab where user_id = usuario;
+  end if;
+end $$;
+revoke all on function public.admin_superusuario(uuid, boolean) from public, anon;
+grant execute on function public.admin_superusuario(uuid, boolean) to authenticated;

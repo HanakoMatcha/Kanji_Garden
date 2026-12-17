@@ -19,7 +19,7 @@
   var sb = null;
   var usuario = null;
   var esAdmin = false;
-  var tieneLab = false; // nivel «laboratorio» (o admin): ver supabase/laboratorio.sql
+  var tieneLab = false; // superusuario (tabla lectores_lab) o admin: ver supabase/laboratorio.sql
   var turno = 0; // invalida pintados viejos si se navega a mitad de una petición
 
   // ------------------------------------------------------------- utilidades
@@ -87,10 +87,12 @@
       return;
     }
     caja.appendChild(el("span", { class: "kg-cuenta-quien", title: usuario.email, texto: (esAdmin ? "✿ " : "") + usuario.email }));
+    // Nivel: admin (todo), superusuario (Laboratorio, sin escribir en el corpus) o usuario.
+    if (tieneLab) caja.appendChild(el("span", { class: "kg-cuenta-nivel", texto: esAdmin ? "Admin" : "★ Superusuario" }));
     caja.appendChild(el("div", { class: "kg-cuenta-botones" }, [
       el("button", { type: "button", class: "kg-btn", texto: "Mis notas", onclick: abrirMisNotas }),
       esAdmin ? el("a", { class: "kg-btn", href: BASE + "/editor/", "data-router-ignore": "", texto: "Editor" }) : null,
-      tieneLab ? el("a", { class: "kg-btn", href: BASE + "/laboratorio/", "data-router-ignore": "", texto: "Laboratorio" }) : null,
+      tieneLab ? el("a", { class: "kg-btn", href: BASE + "/laboratorio/", "data-router-ignore": "", texto: "🧪 Laboratorio" }) : null,
       el("button", { type: "button", class: "kg-btn kg-btn-sec", texto: "Salir", onclick: function () { sb.auth.signOut(); } })
     ]));
   }
@@ -710,6 +712,7 @@
     // En teléfonos el encabezado de Quartz es una sola fila: con la cuenta dentro, era ~70 px más
     // ancho que la pantalla y toda la página (y el panel sin conexión) se movía a los lados.
     "@media (max-width:800px){.left.sidebar{flex-wrap:wrap;max-width:100%;min-width:0}#kg-cuenta{flex:1 1 100%;max-width:100%;margin-top:.2rem}}" +
+    "#kg-cuenta .kg-cuenta-nivel{color:var(--secondary);font-size:.72rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-top:-4px}" +
     "#kg-cuenta .kg-cuenta-quien{color:var(--gray);min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
     ".kg-cuenta-botones{display:flex;gap:6px;flex-wrap:wrap}" +
     ".kg-btn{font:inherit;font-size:.8rem;padding:5px 12px;border-radius:8px;cursor:pointer;" +

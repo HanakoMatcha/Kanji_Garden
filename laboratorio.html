@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Laboratorio · Kanji Garden</title>
+<title>🧪 Laboratorio · Kanji Garden</title>
 <script>
   // Mismo tema que el jardín (Quartz guarda la elección en localStorage("theme")).
   (function () {
@@ -203,7 +203,7 @@
 <header class="cabecera" id="cabecera">
   <div class="env">
     <a class="btn" href="../">← Jardín</a>
-    <div class="marca">Kanji Garden · <span>Laboratorio</span></div>
+    <div class="marca">Kanji Garden · <span>🧪 Laboratorio</span></div>
     <div class="der"><span class="nota" id="quien"></span><button class="btn" id="btn-tema" type="button" title="Cambiar tema" aria-label="Cambiar tema">◐</button></div>
   </div>
 </header>
@@ -320,7 +320,8 @@
     return sb.rpc("mi_nivel").then(function (a) {
       if (a.error) throw new Error(a.error.message);
       nivel = a.data;
-      if (nivel !== "admin" && nivel !== "laboratorio") return aviso("El Laboratorio es por invitación. Si quieres acceso, escribe a kanjigarden.notif@gmail.com.", true);
+      if (nivel !== "admin" && nivel !== "laboratorio") return aviso("El Laboratorio es para superusuarios (por invitación). Si quieres acceso, escribe a kanjigarden.notif@gmail.com.", true);
+      $("quien").textContent = (nivel === "admin" ? "✿ Admin · " : "★ Superusuario · ") + s.user.email;
       $("aviso").hidden = true;
       return cargarAvance().then(iniciar);
     }).catch(function (e) { aviso("No se pudo comprobar tu acceso (" + e.message + "). ¿Se ejecutó supabase/laboratorio.sql?", true); });
@@ -367,7 +368,7 @@
     if (d.estado) AVANCE[d.clave] = d.estado; else delete AVANCE[d.clave];
     if (L) { reclasificar(L); repintarMarcas(); }
   });
-  // Sugerir al jardín (nivel laboratorio): va al buzón de sugerencias de la admin.
+  // Sugerir al jardín (superusuarios): va al buzón de sugerencias de la admin.
   function sugerir(que, w, frase) {
     var texto = "Laboratorio: sugerencia para agregar " + que + " «" + w + "»" + (L ? " (visto en «" + L.meta.titulo + "»: " + frase + ")" : "");
     return sb.from("sugerencias").insert({ pagina: "laboratorio", texto: texto.slice(0, 3900), user_id: miId });
