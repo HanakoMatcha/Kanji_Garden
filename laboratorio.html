@@ -31,7 +31,7 @@
     --secondary: #5dff9a; --tertiary: #ff4fd8; --panel: rgba(255, 255, 255, 0.03);
     --papel: #241636; --papel-borde: #3a2754; --lomo: rgba(0, 0, 0, 0.45); --sombra: 0 6px 24px rgba(0, 0, 0, 0.5);
     --falta: #ff7fe0; --estudiar: #ffc857; --sel: rgba(93, 255, 154, 0.14); --madera: #4a3366; --oro: #5dff9a;
-    --t0: #1f6b46; --t1: #8a2c78; --t2: #2a5a6e; --t3: #6a2453; --t4: #3d2a5c; --t5: #6b4a24; --t6: #2f4a78; --t7: #23506a;
+    --t0: #1f6b46; --t1: #8a2c78; --t2: #2a5a6e; --t3: #6a2453; --t4: #3d2a5c; --t5: #6b4a24; --t6: #2f4a78; --t7: #7a3420;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -390,7 +390,7 @@
     ]).then(function (r) {
       var e = r[0].error || r[1].error;
       if (e) { $("estante").innerHTML = '<p class="error">No se pudo leer la biblioteca: ' + esc(e.message) + ". ¿Ejecutaste supabase/laboratorio.sql?</p>"; return; }
-      libros = r[0].data || [];
+      libros = r[0].data || []; ordenAutor.mapa = null;
       MIOS = {}; (r[1].data || []).forEach(function (x) { MIOS[x.libro_id] = true; });
       pintarEstante();
     });
@@ -417,13 +417,28 @@
   var vista = leer("kg-lab-vista", "fichas"), sacado = null;
   // Color por autor (los del mismo autor se reconocen en la repisa); Wikipedia y cuadernos tienen el suyo.
   // Grosor por el largo del texto (columna caracteres); alto según el título y el autor.
-  function hashTxt(k) { var h = 0; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return h; }
+  // Variantes de un mismo nombre (芥川龍之介 / 芥川竜之介) cuentan como el mismo autor.
+  function claveAutor(a) { return String(a || "").replace(/[\s　]/g, "").replace(/龍/g, "竜").replace(/澤/g, "沢").replace(/邊|邉/g, "辺").replace(/齋|齊/g, "斎").replace(/髙/g, "高"); }
+  function ordenAutor(a) {
+    a = claveAutor(a);
+    if (!ordenAutor.mapa) {
+      ordenAutor.mapa = {}; var n = 0;
+      libros.slice().sort(function (x, y) { return x.id - y.id; }).forEach(function (x) {
+        if (x.tipo === "wikipedia" || x.tipo === "cuaderno") return;
+        var k = claveAutor(x.autor || x.titulo); if (!(k in ordenAutor.mapa)) ordenAutor.mapa[k] = n++;
+      });
+    }
+    return a in ordenAutor.mapa ? ordenAutor.mapa[a] : 0;
+  }
   function lomo(l) {
-    var tono = l.tipo === "wikipedia" ? 6 : l.tipo === "cuaderno" ? 1 : [0, 2, 3, 4, 5, 7][hashTxt(l.autor || l.titulo) % 6];
+    // Cada autor toma el siguiente color libre, en el orden en que entró a la biblioteca (así no cambian
+    // al agregar libros); tras seis autores los colores vuelven a empezar, un poco más claros.
+    var n = l.tipo === "wikipedia" || l.tipo === "cuaderno" ? -1 : ordenAutor(l.autor || l.titulo);
+    var tono = n < 0 ? (l.tipo === "wikipedia" ? 6 : 1) : [0, 2, 3, 4, 5, 7][n % 6], vuelta = n >= 6 ? ";filter:brightness(" + (1 + Math.floor(n / 6) * 0.22) + ")" : "";
     var lt = Array.from(l.titulo).length, la = Array.from(l.autor || "").length;
-    var ancho = l.caracteres ? Math.round(30 + Math.min(42, Math.sqrt(l.caracteres / 1.5) / 5.5)) : (lt > 9 ? 54 : 44);
+    var ancho = l.caracteres ? Math.round(24 + Math.min(52, Math.sqrt(l.caracteres / 1.5) / 3.6)) : (lt > 9 ? 54 : 44);
     var alto = Math.min(330, Math.max(l.tipo === "cuaderno" ? 170 : 210, 150 + lt * 17 + (ancho >= 38 ? la * 11 : 0)));
-    return '<div class="lomo-caja"><button type="button" class="lomo jp' + (ancho < 38 ? " angosto" : "") + '" style="--c:var(--t' + tono + ");--h:" + alto + "px;--w:" + ancho + 'px" data-sacar="' + l.id +
+    return '<div class="lomo-caja"><button type="button" class="lomo jp' + (ancho < 38 ? " angosto" : "") + '" style="--c:var(--t' + tono + ");--h:" + alto + "px;--w:" + ancho + "px" + vuelta + '" data-sacar="' + l.id +
       '" aria-pressed="' + (sacado === l.id) + '" title="' + esc(l.titulo + (l.autor ? " · " + l.autor : "")) + '"><span class="nerv n1"></span><span class="tej"><span class="t">' + esc(l.titulo) +
       '</span></span><span class="a">' + esc(l.autor || "") + '</span><span class="nerv n2"></span><span class="nerv n3"></span></button></div>';
   }
