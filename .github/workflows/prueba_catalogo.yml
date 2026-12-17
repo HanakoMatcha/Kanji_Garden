@@ -1,0 +1,21 @@
+name: Prueba temporal catálogo 青空文庫
+on:
+  push:
+    branches: [blog-cuaderno]
+    paths: [.github/workflows/prueba_catalogo.yml, scripts/catalogo_aozora.py]
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts }
+      - run: |
+          curl -fsSL --retry 3 -o /tmp/a.zip https://www.aozora.gr.jp/index_pages/list_person_all_extended_utf8.zip
+          ls -la /tmp/a.zip
+          python3 scripts/catalogo_aozora.py /tmp/a.zip /tmp/c.json
+          ls -la /tmp/c.json; gzip -9c /tmp/c.json | wc -c
+          python3 - <<'PY'
+          import json; d=json.load(open('/tmp/c.json'))
+          print([d['o'][i][:2]+[d['o'][i][4],d['o'][i][6]] for i in d['empezar']])
+          print(d['o'][:3])
+          PY
