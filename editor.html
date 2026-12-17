@@ -120,6 +120,7 @@
     <span class="estado" id="publicar-estado"></span>
     <button type="button" class="btn" id="publicar" hidden title="Compila el jardín ahora (tarda unos 10 minutos). Además sigue la compilación automática de cada noche.">🚀 Publicar ahora</button>
     <div class="quien" id="quien"></div>
+    <button type="button" class="btn" id="btn-tema" title="Cambiar tema (claro / oscuro)" aria-label="Cambiar tema">◐</button>
   </div>
 </header>
 
@@ -292,6 +293,17 @@
       pintar();
       buscar();
     });
+  });
+
+  // Tema claro / oscuro: el mismo que el jardín (localStorage «theme»).
+  var btnTema = document.getElementById("btn-tema");
+  function iconoTema() { btnTema.textContent = document.documentElement.getAttribute("data-theme") === "dark" ? "☀️" : "🌙"; }
+  iconoTema();
+  btnTema.addEventListener("click", function () {
+    var t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem("theme", t); } catch (e) {}
+    iconoTema();
   });
 
   // «Publicar ahora»: Supabase pide a GitHub que compile el jardín (ver publicar.sql en el

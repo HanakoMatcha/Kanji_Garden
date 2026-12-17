@@ -304,9 +304,11 @@
   function leer(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
   function aviso(t, mal) { var a = $("aviso"); a.hidden = false; a.textContent = t; a.classList.toggle("error", !!mal); }
 
+  function iconoTema() { $("btn-tema").textContent = document.documentElement.getAttribute("data-theme") === "dark" ? "☀️" : "🌙"; }
+  iconoTema();
   $("btn-tema").onclick = function () {
     var t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", t); guardar("theme", t);
+    document.documentElement.setAttribute("data-theme", t); guardar("theme", t); iconoTema();
   };
 
   // ------------------------------------------------------------------ sesión (solo admins)
