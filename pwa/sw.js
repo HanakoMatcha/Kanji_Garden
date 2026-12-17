@@ -9,7 +9,7 @@
 //
 // Las páginas se guardan con una clave sin «.html» ni «index», para que «kanji/日»,
 // «kanji/日.html» y la petición de Quartz al navegar sean la misma.
-const VERSION = "kg-sw-5";
+const VERSION = "kg-sw-6";
 const PAQUETES = "kg-paquetes";
 const VISITAS = "kg-visitas";
 const EXTERNOS = "kg-externos";
@@ -39,8 +39,9 @@ async function buscarGuardado(url) {
 }
 
 // El código y los estilos del sitio: primero la red (así llegan los arreglos al momento) y, si no
-// hay red o tarda más de 4 s, lo guardado.
-const CODIGO = /\/(static\/kg\/[^/]+\.js|estilos(-[0-9a-f]+)?\.css|manifest\.webmanifest)$/;
+// hay red o tarda más de 4 s, lo guardado. La página del analizador también es código (va en su
+// paquete para usarla sin conexión, pero con red debe ser siempre la versión al día).
+const CODIGO = /\/(static\/kg\/[^/]+\.js|estilos(-[0-9a-f]+)?\.css|manifest\.webmanifest|analizador\/(index(\.html)?)?)$/;
 async function primeroRed(req, k) {
   const guardado = async () => (await (await caches.open(PAQUETES)).match(k)) || (await (await caches.open(VISITAS)).match(k));
   try {
