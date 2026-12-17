@@ -22,13 +22,13 @@
     --light: #f4ecd8; --lightgray: #e4d8bd; --gray: #8f7f62; --darkgray: #5c4636; --dark: #3e2a1e;
     --secondary: #557a44; --tertiary: #c2477a; --panel: rgba(255, 255, 255, 0.45);
     --papel: #fffaf0; --papel-borde: #e2d3b0; --lomo: rgba(62, 42, 30, 0.16); --sombra: 0 6px 24px rgba(62, 42, 30, 0.18);
-    --falta: #c2477a; --estudiar: #c98a1a; --sel: rgba(85, 122, 68, 0.16);
+    --falta: #c2477a; --estudiar: #c98a1a; --sel: rgba(85, 122, 68, 0.16); --madera: #9a6b43;
   }
   :root[data-theme="dark"] {
     --light: #1b1028; --lightgray: #2e1c42; --gray: #9d8bb8; --darkgray: #d8cfe8; --dark: #f5f0fb;
     --secondary: #5dff9a; --tertiary: #ff4fd8; --panel: rgba(255, 255, 255, 0.03);
     --papel: #241636; --papel-borde: #3a2754; --lomo: rgba(0, 0, 0, 0.45); --sombra: 0 6px 24px rgba(0, 0, 0, 0.5);
-    --falta: #ff7fe0; --estudiar: #ffc857; --sel: rgba(93, 255, 154, 0.14);
+    --falta: #ff7fe0; --estudiar: #ffc857; --sel: rgba(93, 255, 154, 0.14); --madera: #4a3366;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -89,6 +89,22 @@
   .tomo .acc { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; }
   .tomo .acc .btn { min-height: 34px; padding: 0 10px; font-size: 0.85rem; }
   .vacio { color: var(--gray); font-style: italic; }
+  /* vista de lomos: cada libro de canto sobre una repisa */
+  .vistas { display: inline-flex; float: right; margin-top: -2px; }
+  .vistas .btn { min-height: 34px; padding: 0 12px; font-size: 0.85rem; border-radius: 0; }
+  .vistas .btn:first-child { border-radius: 8px 0 0 8px; } .vistas .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+  .lomos { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 26px; padding: 8px 0 0; }
+  .lomo-caja { display: flex; align-items: flex-end; padding: 0 2px; border-bottom: 12px solid var(--madera); box-shadow: 0 6px 6px -4px rgba(0, 0, 0, 0.25); }
+  .lomo { --h: 170px; width: var(--w, 46px); height: var(--h); border: 0; border-radius: 3px 3px 1px 1px; cursor: pointer; padding: 10px 0 8px; color: #fffaf0;
+    background: linear-gradient(90deg, rgba(0,0,0,0.22), rgba(255,255,255,0.12) 18%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.18)), var(--c);
+    display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform 0.15s; overflow: hidden; }
+  .lomo:hover, .lomo:focus-visible { transform: translateY(-6px); }
+  .lomo[aria-pressed="true"] { transform: translateY(-14px); outline: 2px solid var(--secondary); outline-offset: 2px; }
+  .lomo .t { writing-mode: vertical-rl; font-family: "Noto Serif JP", serif; font-weight: 600; font-size: 1rem; line-height: 1.1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: calc(var(--h) - 46px); }
+  .lomo .franja { width: 70%; height: 2px; background: rgba(255, 250, 240, 0.55); margin-top: auto; flex: none; }
+  .lomo .m { font-size: 0.6rem; opacity: 0.85; flex: none; }
+  .sacado { margin-top: 14px; max-width: 320px; }
   #estante h2 { font-size: 1.1rem; margin: 18px 0 8px; }
   #estante > .estante { margin-bottom: 8px; }
 
@@ -385,6 +401,22 @@
       '<div class="nota">' + new Date(l.importado).toLocaleDateString("es") + "</div>" +
       '<div class="acc">' + acc.join("") + "</div></article>";
   }
+  // Vista de la biblioteca: fichas (con detalles) o lomos (solo el título, como en una repisa).
+  var vista = leer("kg-lab-vista", "fichas"), sacado = null;
+  var TONOS = { aozora: [[95, 38, 34], [140, 30, 30], [28, 45, 33], [200, 28, 34], [35, 30, 26]], wikipedia: [[210, 30, 38], [190, 28, 32], [225, 22, 42]], cuaderno: [[335, 38, 40], [350, 30, 34], [15, 40, 38]] };
+  function lomo(l) {
+    var h = 0, k = String(l.id) + l.titulo; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+    var ts = TONOS[l.tipo] || TONOS.aozora, t = ts[h % ts.length], largo = Array.from(l.titulo).length;
+    var estilo = "--c:hsl(" + t[0] + "," + t[1] + "%," + t[2] + "%);--h:" + Math.min(270, Math.max(150, 70 + largo * 19) + h % 4 * 8) + "px;--w:" + (largo > 9 ? 54 : 42 + (h >> 3) % 3 * 4) + "px";
+    return '<div class="lomo-caja"><button type="button" class="lomo jp" style="' + estilo + '" data-sacar="' + l.id + '" aria-pressed="' + (sacado === l.id) + '" title="' +
+      esc(l.titulo + (l.autor ? " · " + l.autor : "")) + '"><span class="t">' + esc(l.titulo) + '</span><span class="franja"></span><span class="m">' +
+      ({ aozora: "青空", wikipedia: "WP", cuaderno: "帳" }[l.tipo] || "") + "</span></button></div>";
+  }
+  function grupo(lista, mio) {
+    if (vista !== "lomos") return '<div class="estante">' + lista.map(function (l) { return tomo(l, mio); }).join("") + "</div>";
+    var fuera = lista.filter(function (l) { return l.id === sacado; })[0];
+    return '<div class="lomos">' + lista.map(lomo).join("") + "</div>" + (fuera ? '<div class="sacado">' + tomo(fuera, mio) + "</div>" : "");
+  }
   function pintarEstante() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-estante]"), function (b) {
       var n = libros.filter(function (l) { return l.tipo === b.dataset.estante && esMio(l); }).length;
@@ -394,16 +426,22 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-para]"), function (s) { s.hidden = s.dataset.para !== estante; });
     var del = libros.filter(function (l) { return l.tipo === estante; });
     var mios = del.filter(esMio), catalogo = del.filter(function (l) { return l.compartido && !esMio(l); });
-    var html = "<h2>Mi biblioteca</h2>" + (mios.length ? '<div class="estante">' + mios.map(function (l) { return tomo(l, true); }).join("") + "</div>"
+    var html = '<span class="vistas" role="group" aria-label="Vista"><button class="btn" type="button" data-vista="fichas" aria-pressed="' + (vista === "fichas") + '">Fichas</button>' +
+      '<button class="btn" type="button" data-vista="lomos" aria-pressed="' + (vista === "lomos") + '">Lomos</button></span>' +
+      "<h2>Mi biblioteca</h2>" + (mios.length ? grupo(mios, true)
       : '<p class="vacio">' + (estante === "cuaderno" ? "Aún no tienes cuadernos." : "Aún no elegiste textos de este estante.") + "</p>");
     if (estante !== "cuaderno") html += "<h2>Catálogo común" + (catalogo.length ? " (" + catalogo.length + ")" : "") + "</h2>" +
       '<p class="nota">Textos que ya importó alguien del Laboratorio. Se guardan una sola vez; agregarlos a tu biblioteca no ocupa espacio.</p>' +
-      (catalogo.length ? '<div class="estante">' + catalogo.map(function (l) { return tomo(l, false); }).join("") + "</div>" : '<p class="vacio">Nada más por ahora.</p>');
+      (catalogo.length ? grupo(catalogo, false) : '<p class="vacio">Nada más por ahora.</p>');
     $("estante").innerHTML = html;
     pintarCatalogo();
   }
   $("estante").onclick = function (ev) {
-    var b = ev.target.closest("[data-leer]");
+    var b = ev.target.closest("[data-vista]");
+    if (b) { vista = b.dataset.vista; guardar("kg-lab-vista", vista); sacado = null; return pintarEstante(); }
+    b = ev.target.closest("[data-sacar]");
+    if (b) { sacado = sacado === +b.dataset.sacar ? null : +b.dataset.sacar; return pintarEstante(); }
+    b = ev.target.closest("[data-leer]");
     if (b) return abrirLibro(+b.dataset.leer);
     b = ev.target.closest("[data-poner]");
     if (b) { b.disabled = true; return sb.from("lab_estante").insert({ user_id: miId, libro_id: +b.dataset.poner }).then(function (r) { if (r.error) alert(r.error.message); cargarLibros(); }); }
