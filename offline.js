@@ -828,6 +828,11 @@
   var css = document.createElement("style");
   css.setAttribute("data-persist", ""); // que sobreviva a la navegación de Quartz
   css.textContent =
+    "#kg-atras{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:60;width:46px;height:46px;border-radius:50%;" +
+    "border:1px solid var(--lightgray);background:var(--light);color:var(--darkgray);font-size:1.35rem;line-height:1;cursor:pointer;" +
+    "box-shadow:0 2px 10px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center}" +
+    "#kg-atras[hidden]{display:none}#kg-atras:hover{border-color:var(--secondary);color:var(--secondary)}" +
+    "@media print{#kg-atras{display:none}}" +
     "#kg-offline-btn{background:none;border:none;cursor:pointer;padding:0 6px;height:32px;display:inline-flex;align-items:center;justify-content:center;vertical-align:top;color:var(--darkgray);border-radius:8px}" +
     "#kg-offline-btn:hover{color:var(--secondary)}" +
     "#kg-offline{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}" +
@@ -856,7 +861,27 @@
     "#kg-offline-aviso[hidden]{display:none}";
   document.head.appendChild(css);
 
-  function alNavegar() { colocarBoton(); }
+  // Flecha «atrás» en la app instalada: sin barra del navegador no hay cómo volver. Solo aparece
+  // en modo app (standalone) y cuando hay a dónde volver.
+  var atras = null;
+  function enApp() {
+    return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  }
+  function ponerAtras() {
+    if (!enApp()) return;
+    if (!atras) {
+      atras = document.createElement("button");
+      atras.id = "kg-atras"; atras.type = "button";
+      atras.setAttribute("data-persist", "");
+      atras.setAttribute("aria-label", "Atrás"); atras.title = "Atrás";
+      atras.textContent = "←";
+      atras.addEventListener("click", function () { history.back(); });
+    }
+    if (!atras.isConnected) document.body.appendChild(atras);
+    atras.hidden = history.length <= 1;
+  }
+
+  function alNavegar() { colocarBoton(); ponerAtras(); }
   document.addEventListener("nav", alNavegar);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", alNavegar);
   else alNavegar();

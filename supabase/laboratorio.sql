@@ -141,6 +141,11 @@ create table if not exists public.lab_notas (
   actualizada timestamptz not null default now()
 );
 
+-- Compendio: de dónde salió la frase y su traducción (se llenan solas al guardar desde el lector).
+alter table public.lab_notas add column if not exists traduccion text not null default '';
+alter table public.lab_notas add column if not exists pagina int;
+alter table public.lab_notas add column if not exists capitulo text;
+
 drop trigger if exists lab_notas_tocar on public.lab_notas;
 create trigger lab_notas_tocar before update on public.lab_notas
   for each row execute function public.notas_tocar();

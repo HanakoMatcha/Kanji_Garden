@@ -113,6 +113,25 @@
   .lomo .a { writing-mode: vertical-rl; font-size: 10px; opacity: 0.85; margin-top: auto; margin-bottom: 64px; white-space: nowrap; overflow: hidden; max-height: 80px; }
   .lomo.angosto .a { display: none; }
   .lomo.angosto .tej { padding: 4px 1px; }
+  /* compendio de frases */
+  .frase.con-nota { background: color-mix(in srgb, var(--secondary) 11%, transparent); border-radius: 3px; }
+  .nota-frase { font-family: "Noto Serif JP", serif; font-size: 1.35rem; line-height: 1.7; margin: 4px 0 6px; }
+  .nota-fuente { font-size: 0.8rem; color: var(--gray); margin-bottom: 10px; }
+  .nota-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--darkgray); margin: 10px 0; }
+  .nota-form input, .nota-form textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--lightgray); border-radius: 8px; background: var(--panel); color: var(--dark); }
+  .nota-form textarea { min-height: 130px; resize: vertical; }
+  .nota-palabras { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; font-size: 0.88rem; }
+  .nota-palabras .w { font-family: "Noto Serif JP", serif; font-size: 1.05rem; margin-right: 6px; }
+  .nota-palabras .falta-j { color: var(--falta); font-size: 0.78rem; }
+  .apuntes { display: flex; flex-direction: column; gap: 12px; }
+  .apunte { border: 1px solid var(--papel-borde); border-left: 6px solid var(--secondary); border-radius: 4px 10px 10px 4px; background: var(--papel); padding: 12px 14px; box-shadow: var(--sombra); }
+  .apunte .tr { font-style: italic; color: var(--darkgray); margin: 2px 0 6px; }
+  .apunte .mios { white-space: pre-line; margin: 6px 0; }
+  .apunte .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .apunte .chips span { font-size: 0.8rem; border: 1px solid var(--lightgray); border-radius: 999px; padding: 1px 8px; }
+  .apunte .acc { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .apunte .acc .btn { min-height: 34px; padding: 0 10px; font-size: 0.85rem; }
+  #estante h2.libro-apuntes { font-family: "Noto Serif JP", serif; }
   .sacado { margin-top: 14px; max-width: 320px; }
   #estante h2 { font-size: 1.1rem; margin: 18px 0 8px; }
   #estante > .estante { margin-bottom: 8px; }
@@ -218,6 +237,7 @@
     <button type="button" role="tab" data-estante="aozora">青空文庫</button>
     <button type="button" role="tab" data-estante="wikipedia">Wikipedia</button>
     <button type="button" role="tab" data-estante="cuaderno">Cuadernos</button>
+    <button type="button" role="tab" data-estante="compendio">📝 Compendio</button>
   </nav>
   <section class="agregar" data-para="aozora">
     <div class="fila">
@@ -255,6 +275,13 @@
     <span class="nota">Los cuadernos son privados: solo los ves tú.</span>
     <span class="nota" id="cu-estado" role="status"></span>
   </section>
+  <section class="agregar" data-para="compendio">
+    <div class="fila">
+      <input type="text" id="cp-busca" lang="ja" placeholder="Buscar en tus notas: frase, traducción, apuntes o libro…" aria-label="Buscar en el compendio">
+      <button class="btn" type="button" id="cp-md" title="Descargar todo el compendio como Markdown">⬇ .md</button>
+    </div>
+    <span class="nota">Las frases que guardas desde el lector («📝 Guardar frase»), con su fuente, su traducción, sus palabras y tus apuntes. Son privadas.</span>
+  </section>
   <div id="estante"></div>
 </main>
 
@@ -286,7 +313,7 @@
 <div id="medidor"></div>
 
 <aside class="panel" id="panel" hidden>
-  <div class="cab"><b id="panel-tit"></b><button class="btn" type="button" id="panel-cerrar" aria-label="Cerrar">✕</button></div>
+  <div class="cab"><b id="panel-tit"></b><button class="btn prim" type="button" id="panel-nota" hidden title="Guardar esta frase en tu compendio, con su fuente y tus apuntes">📝 Guardar frase</button><button class="btn" type="button" id="panel-cerrar" aria-label="Cerrar">✕</button></div>
   <iframe id="panel-iframe" title="Analizador" hidden></iframe>
   <div class="cuerpo" id="panel-cuerpo" hidden></div>
 </aside>
@@ -404,7 +431,7 @@
       if (e) { $("estante").innerHTML = '<p class="error">No se pudo leer la biblioteca: ' + esc(e.message) + ". ¿Ejecutaste supabase/laboratorio.sql?</p>"; return; }
       libros = r[0].data || []; ordenAutor.mapa = null;
       MIOS = {}; (r[1].data || []).forEach(function (x) { MIOS[x.libro_id] = true; });
-      pintarEstante();
+      return cargarNotas().then(pintarEstante);
     });
   }
   function esMio(l) { return l.compartido ? !!MIOS[l.id] : l.user_id === miId; }
@@ -461,11 +488,12 @@
   }
   function pintarEstante() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-estante]"), function (b) {
-      var n = libros.filter(function (l) { return l.tipo === b.dataset.estante && esMio(l); }).length;
+      var n = b.dataset.estante === "compendio" ? NOTAS.length : libros.filter(function (l) { return l.tipo === b.dataset.estante && esMio(l); }).length;
       b.setAttribute("aria-selected", String(b.dataset.estante === estante));
-      b.textContent = { aozora: "青空文庫", wikipedia: "Wikipedia", cuaderno: "Cuadernos" }[b.dataset.estante] + (n ? " (" + n + ")" : "");
+      b.textContent = { aozora: "青空文庫", wikipedia: "Wikipedia", cuaderno: "Cuadernos", compendio: "📝 Compendio" }[b.dataset.estante] + (n ? " (" + n + ")" : "");
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-para]"), function (s) { s.hidden = s.dataset.para !== estante; });
+    if (estante === "compendio") return pintarCompendio();
     var del = libros.filter(function (l) { return l.tipo === estante; });
     var mios = del.filter(esMio), catalogo = del.filter(function (l) { return l.compartido && !esMio(l); });
     var html = '<span class="vistas" role="group" aria-label="Vista"><button class="btn" type="button" data-vista="fichas" aria-pressed="' + (vista === "fichas") + '">Fichas</button>' +
@@ -498,6 +526,175 @@
       });
     }
   };
+
+  // ------------------------------------------------------------------ compendio
+  // Dos fuentes, ambas privadas de cada quien: frases guardadas desde el lector (lab_notas, con
+  // su fuente) y las notas escritas en las fichas del jardín (notas, las mismas de «Mis notas»).
+  var NOTAS = [], NOTAS_FICHAS = [];
+  var CAMPOS_NOTA = "id,libro_id,frase_i,frase,texto,traduccion,pagina,capitulo,palabras,creada,actualizada";
+  function cargarNotas() {
+    return Promise.all([
+      sb.from("lab_notas").select(CAMPOS_NOTA).eq("user_id", miId).order("creada", { ascending: false }).then(function (r) {
+        // SQL anterior (sin traducción, página ni capítulo): se leen los campos básicos.
+        return r.error ? sb.from("lab_notas").select("id,libro_id,frase_i,frase,texto,palabras,creada,actualizada").eq("user_id", miId).order("creada", { ascending: false }) : r;
+      }),
+      sb.from("notas").select("slug,titulo,texto,actualizada").eq("user_id", miId).order("actualizada", { ascending: false })
+    ]).then(function (r) {
+      NOTAS = r[0].data || []; NOTAS_FICHAS = (r[1].data || []).filter(function (n) { return String(n.texto || "").trim(); });
+      if (L) marcarFrasesConNota();
+    });
+  }
+  function marcarFrasesConNota() {
+    L.conNota = {};
+    NOTAS.forEach(function (n) { if (n.libro_id === L.meta.id) L.conNota[n.frase_i] = n; });
+    Array.prototype.forEach.call(document.querySelectorAll(".pliego .frase"), function (e) { e.classList.toggle("con-nota", !!L.conNota[+e.dataset.i]); });
+  }
+  function libroDe(id) { return libros.filter(function (l) { return l.id === id; })[0]; }
+  function fuenteTexto(n) {
+    var l = libroDe(n.libro_id) || {};
+    return [l.titulo ? "«" + l.titulo + "»" : "", l.autor || "", n.capitulo ? "capítulo " + n.capitulo : "", n.pagina ? "p. " + n.pagina : "", "frase " + (n.frase_i + 1)]
+      .filter(Boolean).join(" · ");
+  }
+  function pintarCompendio() {
+    var q = $("cp-busca").value.trim().toLowerCase();
+    var pasa = function (t) { return !q || t.toLowerCase().indexOf(q) >= 0; };
+    var frases = NOTAS.filter(function (n) { var l = libroDe(n.libro_id) || {}; return pasa([n.frase, n.traduccion, n.texto, l.titulo, l.autor].join(" ")); });
+    var fichas = NOTAS_FICHAS.filter(function (n) { return pasa([n.titulo, n.slug, n.texto].join(" ")); });
+    var html = "";
+    if (!NOTAS.length && !NOTAS_FICHAS.length) html = '<p class="vacio">Aún no tienes notas. Abre un libro, toca una frase y pulsa «📝 Guardar frase». Las notas que escribas en las fichas del jardín también aparecen aquí.</p>';
+    // Frases agrupadas por libro, en el orden en que las guardaste.
+    var grupos = [], porLibro = {};
+    frases.forEach(function (n) { if (!porLibro[n.libro_id]) { porLibro[n.libro_id] = []; grupos.push(n.libro_id); } porLibro[n.libro_id].push(n); });
+    grupos.forEach(function (id) {
+      var l = libroDe(id) || { titulo: "(libro que ya no está en el catálogo)" };
+      html += '<h2 class="libro-apuntes jp">' + esc(l.titulo) + (l.autor ? ' <span class="nota">' + esc(l.autor) + "</span>" : "") + "</h2><div class=\"apuntes\">" +
+        porLibro[id].sort(function (a, b) { return a.frase_i - b.frase_i; }).map(function (n) {
+          var palabras = (n.palabras || []).map(function (c) { return c.replace(/^v:/, ""); });
+          return '<article class="apunte"><div class="nota-frase jp">' + esc(n.frase) + "</div>" +
+            (n.traduccion ? '<div class="tr">' + esc(n.traduccion) + "</div>" : "") +
+            (n.texto ? '<div class="mios">' + esc(n.texto) + "</div>" : "") +
+            (palabras.length ? '<div class="chips jp">' + palabras.map(function (w) { return "<span>" + esc(w) + "</span>"; }).join("") + "</div>" : "") +
+            '<div class="nota-fuente">' + esc(fuenteTexto(n)) + "</div>" +
+            '<div class="acc">' + (libroDe(n.libro_id) ? '<button class="btn prim" type="button" data-ir-nota="' + n.id + '">📖 Ir a la frase</button><button class="btn" type="button" data-editar-nota="' + n.id + '">✏️ Editar</button>' : "") +
+            '<button class="btn peligro" type="button" data-borrar-nota="' + n.id + '">Borrar</button></div></article>';
+        }).join("") + "</div>";
+    });
+    if (fichas.length) html += "<h2>Notas en las fichas del jardín</h2><div class=\"apuntes\">" + fichas.map(function (n) {
+      return '<article class="apunte" style="border-left-color:var(--tertiary)"><div class="nota-frase jp">' + esc(n.titulo || n.slug.split("/").pop()) + "</div>" +
+        '<div class="mios">' + esc(n.texto) + "</div>" +
+        '<div class="nota-fuente">Ficha: ' + esc(n.slug) + " · " + new Date(n.actualizada).toLocaleDateString("es") + "</div>" +
+        '<div class="acc"><a class="btn" href="' + BASE + "/" + n.slug.split("/").map(encodeURIComponent).join("/") + '">Abrir la ficha</a></div></article>';
+    }).join("") + "</div>";
+    if (q && !frases.length && !fichas.length) html = '<p class="vacio">Nada coincide con «' + esc(q) + "».</p>";
+    $("estante").innerHTML = html;
+  }
+  $("cp-busca").oninput = function () { if (estante === "compendio") pintarCompendio(); };
+  $("cp-md").onclick = function () {
+    var md = "# Mi compendio · Kanji Garden\n";
+    var grupos = {}; NOTAS.forEach(function (n) { (grupos[n.libro_id] = grupos[n.libro_id] || []).push(n); });
+    Object.keys(grupos).forEach(function (id) {
+      var l = libroDe(+id) || {};
+      md += "\n## " + (l.titulo || "Libro") + (l.autor ? " · " + l.autor : "") + "\n";
+      grupos[id].sort(function (a, b) { return a.frase_i - b.frase_i; }).forEach(function (n) {
+        md += "\n> " + n.frase + "\n\n" + (n.traduccion ? "*" + n.traduccion + "*\n\n" : "") + (n.texto ? n.texto + "\n\n" : "") +
+          ((n.palabras || []).length ? "Palabras: " + n.palabras.map(function (c) { return c.replace(/^v:/, ""); }).join("、") + "\n\n" : "") + "— " + fuenteTexto(n) + "\n";
+      });
+    });
+    if (NOTAS_FICHAS.length) {
+      md += "\n## Notas en las fichas\n";
+      NOTAS_FICHAS.forEach(function (n) { md += "\n### " + (n.titulo || n.slug) + "\n\n" + n.texto + "\n"; });
+    }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
+    a.download = "compendio_kanji_garden.md"; document.body.appendChild(a); a.click(); a.remove();
+  };
+  function notaPorId(id) { return NOTAS.filter(function (n) { return n.id === id; })[0]; }
+  $("estante").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-ir-nota],[data-editar-nota],[data-borrar-nota]"); if (!b) return;
+    if (b.dataset.borrarNota) {
+      var nb = notaPorId(+b.dataset.borrarNota);
+      if (!nb || !confirm("¿Borrar la nota de «" + nb.frase.slice(0, 40) + "»?")) return;
+      sb.from("lab_notas").delete().eq("id", nb.id).then(function (r) { if (r.error) alert(r.error.message); cargarNotas().then(pintarEstante); });
+      return;
+    }
+    var n = notaPorId(+(b.dataset.irNota || b.dataset.editarNota));
+    if (n) abrirLibro(n.libro_id, { frase: n.frase_i, nota: !!b.dataset.editarNota });
+  });
+
+  // Capítulo (el último título antes de la frase) y página actual de una frase.
+  function capituloDeFrase(i) {
+    var h = "";
+    for (var k = 0; k < L.bloques.length; k++) {
+      var b = L.bloques[k];
+      if (b.h) h = b.h;
+      else if (b.frases.some(function (f) { return f.i === i; })) return h;
+    }
+    return h;
+  }
+  // Nota de una frase: se llena sola (fuente, traducción, palabras) y tú agregas tus apuntes.
+  function abrirNota(i) {
+    var f = L.frases[i]; if (!f) return;
+    var previa = L.conNota && L.conNota[i];
+    vistaPanel = "nota";
+    abrirPanel("📝 Nota · frase " + (i + 1));
+    $("panel-iframe").hidden = true; var c = $("panel-cuerpo"); c.hidden = false;
+    var pagina = paginaDeFrase(i) + 1, capitulo = capituloDeFrase(i);
+    var palabras = [];
+    (f.toks || []).forEach(function (t) { if (palabras.indexOf(t.w) < 0) palabras.push(t.w); });
+    if (!palabras.length && previa) palabras = (previa.palabras || []).map(function (x) { return x.replace(/^v:/, ""); });
+    var fuente = fuenteTexto({ libro_id: L.meta.id, capitulo: capitulo, pagina: pagina, frase_i: i });
+    c.innerHTML = '<div class="nota-form"><div class="nota-frase jp">' + esc(f.texto) + "</div>" +
+      '<div class="nota-fuente">' + esc(fuente) + (previa ? " · guardada el " + new Date(previa.creada).toLocaleDateString("es") : "") + "</div>" +
+      '<label>Traducción (EN, automática; puedes corregirla)<input type="text" id="n-trad" value="' + esc(previa && previa.traduccion || "") + '" placeholder="Traduciendo…"></label>' +
+      (palabras.length ? '<div class="nota">Palabras de la frase</div><div class="nota-palabras">' + palabras.map(function (w) {
+        var d = DIC.V[w];
+        return '<div><span class="w">' + esc(w) + "</span>" + (d ? esc((d[0] ? d[0] + " · " : "") + (d[1] || "")) : '<span class="falta-j">no está en el jardín</span>') + "</div>";
+      }).join("") + "</div>" : "") +
+      '<label>Mis apuntes<textarea id="n-texto" placeholder="Por qué te llamó la atención, cuándo se usa, matices, ejemplos…">' + esc(previa && previa.texto || "") + "</textarea></label>" +
+      '<div class="acciones-palabra"><button class="btn prim" type="button" id="n-guardar">Guardar en mi compendio</button>' +
+      '<button class="btn" type="button" id="n-analisis">← Análisis</button>' + (previa ? '<button class="btn peligro" type="button" id="n-borrar">Borrar nota</button>' : "") + "</div>" +
+      '<p class="nota" id="n-estado" role="status"></p></div>';
+    if (!(previa && previa.traduccion)) traducir(f.texto).then(function (t) { var x = $("n-trad"); if (x && !x.value) x.value = t; x && (x.placeholder = ""); },
+      function () { var x = $("n-trad"); if (x) x.placeholder = "No se pudo traducir; escríbela tú si quieres."; });
+    $("n-analisis").onclick = function () { analizarFrase(i); };
+    if (previa) $("n-borrar").onclick = function () {
+      if (!confirm("¿Borrar esta nota?")) return;
+      sb.from("lab_notas").delete().eq("id", previa.id).then(function (r) { if (r.error) alert(r.error.message); else cargarNotas().then(function () { analizarFrase(i); }); });
+    };
+    $("n-guardar").onclick = function () {
+      var b = this, est = $("n-estado");
+      var fila = { libro_id: L.meta.id, frase_i: i, frase: f.texto.trim(), texto: $("n-texto").value.trim(), traduccion: $("n-trad").value.trim(),
+        pagina: pagina, capitulo: capitulo || null, palabras: palabras.map(function (w) { return "v:" + w; }) };
+      b.disabled = true; est.textContent = "Guardando…";
+      var enviar = function (datos) {
+        return previa ? sb.from("lab_notas").update(datos).eq("id", previa.id) : sb.from("lab_notas").insert(datos);
+      };
+      enviar(fila).then(function (r) {
+        // SQL anterior sin las columnas nuevas: se guarda la traducción dentro del texto.
+        if (r.error && /traduccion|pagina|capitulo/.test(r.error.message)) {
+          var basica = { libro_id: fila.libro_id, frase_i: i, frase: fila.frase, palabras: fila.palabras,
+            texto: (fila.traduccion ? "EN: " + fila.traduccion + "\n\n" : "") + fila.texto };
+          return enviar(basica);
+        }
+        return r;
+      }).then(function (r) {
+        b.disabled = false;
+        if (r.error) { est.textContent = "No se pudo guardar: " + r.error.message; est.className = "nota error"; return; }
+        // Recargar y reabrir: así un segundo «Guardar» actualiza esta nota en vez de duplicarla.
+        cargarNotas().then(function () {
+          $("panel-nota").textContent = "📝 Ver mi nota";
+          abrirNota(i);
+          var e2 = $("n-estado"); if (e2) e2.textContent = "✓ Guardada en tu compendio.";
+        });
+      });
+    };
+  }
+  function traducir(q) {
+    return fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=en&dt=t&q=" + encodeURIComponent(q))
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { return ((d && d[0]) || []).map(function (p) { return p[0] || ""; }).join("").trim(); });
+  }
+  $("panel-nota").onclick = function () { if (L && L.activa != null) abrirNota(L.activa); };
 
   // --- 青空文庫: Supabase lanza el workflow importar_libro.yml
   $("aozora-importar").onclick = function () {
@@ -832,7 +1029,7 @@
       }
       var p = document.createElement("p"); tx.appendChild(p);
       b.frases.forEach(function (f) {
-        var sp = document.createElement("span"); sp.className = "frase"; sp.dataset.i = f.i; sp.innerHTML = htmlFrase(f);
+        var sp = document.createElement("span"); sp.className = "frase" + (L && L.conNota && L.conNota[f.i] ? " con-nota" : ""); sp.dataset.i = f.i; sp.innerHTML = htmlFrase(f);
         p.appendChild(sp);
         if (!desborda(tx, sp)) { marcar(f.i); return; }
         p.removeChild(sp);
@@ -929,7 +1126,7 @@
   window.addEventListener("resize", function () { clearTimeout(tRes); tRes = setTimeout(repaginar, 250); });
 
   // ------------------------------------------------------------------ abrir un libro
-  function abrirLibro(id) {
+  function abrirLibro(id, ir) {
     $("biblioteca").hidden = true; $("cabecera").hidden = true; $("lector").hidden = false;
     $("pliego").innerHTML = ""; $("pie").textContent = "Abriendo el libro…";
     history.replaceState(null, "", location.pathname + "?libro=" + id);
@@ -941,10 +1138,13 @@
       document.title = meta.titulo + " · Laboratorio · Kanji Garden";
       pintarControles();
       paginar();
-      actual = paginaDeFrase(+leer("kg-lab-pos-" + id, "0"));
+      marcarFrasesConNota();
+      actual = paginaDeFrase(ir ? ir.frase : +leer("kg-lab-pos-" + id, "0"));
       mostrar();
       $("pie").textContent += " · analizando…";
-      analizar(L).then(function () { repaginar(); }, function (e) { $("pie").textContent += " (sin análisis: " + e.message + ")"; });
+      var listo = analizar(L).then(function () { repaginar(); }, function (e) { $("pie").textContent += " (sin análisis: " + e.message + ")"; });
+      // Desde el compendio: ir a la frase y abrir su análisis o su nota (con las palabras ya analizadas).
+      if (ir) { var libroAbierto = L; listo.then(function () { if (L !== libroAbierto) return; actual = paginaDeFrase(ir.frase); mostrar(); if (ir.nota) { L.activa = ir.frase; abrirNota(ir.frase); } else analizarFrase(ir.frase); }); }
     });
   }
   $("volver").onclick = function () {
@@ -983,7 +1183,7 @@
   function abrirPanel(titulo) {
     var p = $("panel"), barra = document.querySelector(".lector .barra");
     p.style.top = window.innerWidth > 800 && barra ? Math.round(barra.getBoundingClientRect().bottom) + "px" : "";
-    p.hidden = false; $("panel-tit").textContent = titulo;
+    p.hidden = false; $("panel-tit").textContent = titulo; $("panel-nota").hidden = true;
   }
   function cerrarPanel() {
     $("panel").hidden = true; $("panel-iframe").src = "about:blank";
@@ -999,6 +1199,8 @@
     abrirPanel("Frase " + (i + 1) + " de " + L.frases.length);
     $("panel-cuerpo").hidden = true; $("panel-iframe").hidden = false;
     $("panel-iframe").src = BASE + "/analizador/?incrustado=1&t=" + encodeURIComponent(f.texto.trim().slice(0, 300));
+    $("panel-nota").hidden = false;
+    $("panel-nota").textContent = L.conNota && L.conNota[i] ? "📝 Ver mi nota" : "📝 Guardar frase";
   }
   // Clic en una palabra marcada: su tarjeta (tu avance, ficha, agregar o sugerir). En el resto de la frase: el analizador.
   $("pliego").onclick = function (ev) {
@@ -1021,6 +1223,11 @@
   function tarjetaPalabra(w, tipo, i) {
     vistaPanel = "palabra";
     abrirPanel("Palabra");
+    if (i != null && L.frases[i]) {
+      L.activa = i;
+      $("panel-nota").hidden = false;
+      $("panel-nota").textContent = L.conNota && L.conNota[i] ? "📝 Ver mi nota" : "📝 Guardar frase";
+    }
     $("panel-iframe").hidden = true; var c = $("panel-cuerpo"); c.hidden = false;
     var n = (L.mapa.estudiar[w] || L.mapa.faltan[w] || { n: 1 }).n;
     var info = DIC.V[w];
