@@ -69,6 +69,15 @@
   .resultado { text-align: left; border: 1px solid var(--lightgray); border-radius: 8px; padding: 8px 10px; background: transparent; cursor: pointer; }
   .resultado:hover { border-color: var(--secondary); }
   .resultado b { display: block; }
+  .catalogo { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--lightgray); padding-top: 10px; }
+  .catalogo label { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; cursor: pointer; }
+  .obra { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 1px solid var(--lightgray); border-radius: 8px; padding: 8px 10px; }
+  .obra .datos { flex: 1 1 220px; min-width: 0; }
+  .obra .tit { font-family: "Noto Serif JP", serif; font-size: 1.08rem; font-weight: 600; }
+  .obra .sub { color: var(--darkgray); font-size: 0.85rem; }
+  .obra .etq { font-size: 0.72rem; border: 1px solid var(--lightgray); border-radius: 999px; padding: 0 7px; margin-left: 6px; color: var(--gray); white-space: nowrap; }
+  .obra .acc { display: flex; gap: 6px; flex-wrap: wrap; }
+  .obra .acc .btn { min-height: 36px; padding: 0 10px; font-size: 0.85rem; }
   .vista-previa { border: 1px solid var(--lightgray); border-radius: 8px; padding: 10px 12px; background: var(--panel); }
   .estante { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
   .tomo { position: relative; border: 1px solid var(--papel-borde); border-left: 8px solid var(--secondary); border-radius: 4px 10px 10px 4px; background: var(--papel);
@@ -191,6 +200,17 @@
     <span class="nota">Pega el enlace de la <b>ficha</b> del libro (図書カード). GitHub lo descarga y lo limpia; aparece aquí en un minuto o dos.
       <a href="https://www.aozora.gr.jp/" target="_blank" rel="noopener">Abrir 青空文庫 ↗</a></span>
     <span class="nota" id="aozora-estado" role="status"></span>
+    <div class="fila"><button class="btn" type="button" id="cat-abrir" aria-expanded="false">📚 Elegir del catálogo de 青空文庫</button></div>
+    <div class="catalogo" id="catalogo" hidden>
+      <div class="fila">
+        <input type="text" id="cat-busca" lang="ja" placeholder="Título o autor: 蜘蛛の糸、くものいと、芥川、宮沢…" aria-label="Buscar en el catálogo de 青空文庫">
+      </div>
+      <div class="fila">
+        <label class="nota"><input type="checkbox" id="cat-moderno" checked> Solo escritura moderna (新字新仮名)</label>
+        <label class="nota"><input type="checkbox" id="cat-infantil"> Solo infantil y juvenil</label>
+      </div>
+      <div class="resultados" id="cat-resultados"></div>
+    </div>
   </section>
   <section class="agregar" data-para="wikipedia">
     <div class="fila">
@@ -380,6 +400,7 @@
       '<p class="nota">Textos que ya importó alguien del Laboratorio. Se guardan una sola vez; agregarlos a tu biblioteca no ocupa espacio.</p>' +
       (catalogo.length ? '<div class="estante">' + catalogo.map(function (l) { return tomo(l, false); }).join("") + "</div>" : '<p class="vacio">Nada más por ahora.</p>');
     $("estante").innerHTML = html;
+    pintarCatalogo();
   }
   $("estante").onclick = function (ev) {
     var b = ev.target.closest("[data-leer]");
@@ -418,6 +439,72 @@
         });
       })();
     }).catch(function (e) { est.textContent = "No se pudo: " + e.message; est.className = "nota error"; $("aozora-importar").disabled = false; });
+  };
+
+  // --- Catálogo de 青空文庫: lista oficial convertida en el deploy (scripts/catalogo_aozora.py).
+  // Se descarga solo al abrirlo. Cada obra: [ficha, título, lectura, subtítulo, autor, lectura del autor, marcas].
+  var CAT = null, catPedido = null;
+  function urlFicha(f) { var p = f.split("/"); return "https://www.aozora.gr.jp/cards/" + p[0] + "/card" + p[1] + ".html"; }
+  function normal(s) { return (s || "").replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); }).replace(/[\s・　]/g, "").toLowerCase(); }
+  function cargarCatalogo() {
+    if (!catPedido) catPedido = fetch("../static/kg/aozora_catalogo.json").then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function (d) {
+      d.o.forEach(function (x) { x.b = normal(x[1] + x[2] + x[3] + x[4] + x[5]); });
+      CAT = d;
+    });
+    return catPedido;
+  }
+  $("cat-abrir").onclick = function () {
+    var c = $("catalogo"), abrir = c.hidden;
+    c.hidden = !abrir; this.setAttribute("aria-expanded", String(abrir));
+    if (!abrir) return;
+    $("cat-resultados").innerHTML = '<span class="nota">Cargando el catálogo…</span>';
+    cargarCatalogo().then(function () { pintarCatalogo(); $("cat-busca").focus(); }).catch(function () {
+      catPedido = null;
+      $("cat-resultados").innerHTML = '<span class="nota error">No se pudo cargar el catálogo. Puedes buscar en <a href="https://www.aozora.gr.jp/" target="_blank" rel="noopener">青空文庫 ↗</a> y pegar el enlace de la ficha arriba.</span>';
+    });
+  };
+  var catEspera;
+  $("cat-busca").oninput = function () { clearTimeout(catEspera); catEspera = setTimeout(pintarCatalogo, 200); };
+  $("cat-moderno").onchange = $("cat-infantil").onchange = function () { pintarCatalogo(); };
+  function pintarCatalogo() {
+    if (!CAT || $("catalogo").hidden) return;
+    var q = normal($("cat-busca").value), mod = $("cat-moderno").checked, inf = $("cat-infantil").checked, lista, titulo;
+    var pasa = function (x) { return (!mod || x[6] & 1) && (!inf || x[6] & 2); };
+    if (!q && !inf) {
+      lista = CAT.empezar.map(function (i) { return CAT.o[i]; }).filter(pasa);
+      titulo = "Para empezar: cuentos cortos y accesibles";
+    } else {
+      lista = [];
+      for (var i = 0; i < CAT.o.length && lista.length < 60; i++) { var x = CAT.o[i]; if (pasa(x) && (!q || x.b.indexOf(q) >= 0)) lista.push(x); }
+      titulo = lista.length ? (lista.length >= 60 ? "Primeras 60 obras; escribe más para afinar" : lista.length + (lista.length === 1 ? " obra" : " obras")) : "No encontré obras con eso" + (mod ? " (prueba quitando «Solo escritura moderna»)" : "") + ".";
+    }
+    var porFuente = {}; libros.forEach(function (l) { porFuente[l.fuente_url] = l; });
+    $("cat-resultados").innerHTML = '<span class="nota">' + esc(titulo) + " · " + CAT.o.length.toLocaleString("es") + " obras libres en total</span>" + lista.map(function (x) {
+      var url = urlFicha(x[0]), l = porFuente[url], acc;
+      if (l && esMio(l)) acc = '<span class="nota">✓ En tu biblioteca</span>';
+      else if (l) acc = '<button class="btn prim" type="button" data-poner="' + l.id + '">+ A mi biblioteca</button>';
+      else acc = '<button class="btn prim" type="button" data-importar="' + esc(url) + '">Importar</button>';
+      return '<div class="obra"><div class="datos"><div class="tit jp">' + esc(x[1]) +
+        (x[6] & 2 ? '<span class="etq">infantil</span>' : "") + (x[6] & 1 ? "" : '<span class="etq">旧字・旧仮名</span>') + "</div>" +
+        (x[3] ? '<div class="sub jp">' + esc(x[3]) + "</div>" : "") + '<div class="nota jp">' + esc(x[4]) + "</div></div>" +
+        '<div class="acc">' + acc + '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener" title="Ver la ficha en 青空文庫">Ficha ↗</a></div></div>';
+    }).join("");
+  }
+  $("cat-resultados").onclick = function (ev) {
+    var b = ev.target.closest("[data-importar]");
+    if (b) {
+      if ($("aozora-importar").disabled) { $("aozora-estado").textContent = "Espera a que termine la importación en curso."; return; }
+      $("aozora-url").value = b.dataset.importar;
+      b.disabled = true; b.textContent = "Importando…";
+      $("aozora-importar").click();
+      $("aozora-estado").scrollIntoView({ block: "nearest", behavior: "smooth" });
+      return;
+    }
+    b = ev.target.closest("[data-poner]");
+    if (b) { b.disabled = true; sb.from("lab_estante").insert({ user_id: miId, libro_id: +b.dataset.poner }).then(function (r) { if (r.error) alert(r.error.message); cargarLibros(); }); }
   };
 
   // --- Wikipedia en japonés (la API permite CORS con origin=*)

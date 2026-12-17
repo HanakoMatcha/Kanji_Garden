@@ -48,7 +48,7 @@ jobs:
           huella=$(curl -fsS --retry 3 -X POST "https://hkobulaglbllhosujlqz.supabase.co/rest/v1/rpc/huella_maestra" \
             -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}' \
             | sha256sum | cut -d' ' -f1) || huella="error-${{ github.run_id }}"
-          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'laboratorio.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'diccionario_ja.js', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', 'offline.js', 'pwa/**', 'scripts/paquetes_offline.mjs', 'vendor/**', '.github/workflows/deploy.yml') }}"
+          codigo="${{ hashFiles('build_test.js', 'idiomas_wiktionary.json', 'practicador.js', 'catalogo.js', 'visitas.js', 'notas.js', 'editor.html', 'laboratorio.html', 'herramientas_md.js', 'formato.css', 'cuaderno.css', 'analizador.html', 'buscador.html', 'buscador_datos.cjs', 'buscador_quartz.js', 'diccionario_ja.js', 'scripts/catalogo_aozora.py', 'scripts/adelgazar_paginas.mjs', 'scripts/fuentes_jigmo.py', 'scripts/jigmo_css.mjs', 'offline.js', 'pwa/**', 'scripts/paquetes_offline.mjs', 'vendor/**', '.github/workflows/deploy.yml') }}"
           echo "clave=publicado-codigo-${codigo}-hojas-${huella}" >> "$GITHUB_OUTPUT"
 
       - name: Buscar marca de publicación previa
@@ -927,6 +927,14 @@ jobs:
           # Reconocedor de escritura sin conexión (KanjiCanvas, MIT; ver vendor/kanjicanvas/LICENSE.TXT).
           mkdir -p public/static/kanjicanvas && cp vendor/kanjicanvas/* public/static/kanjicanvas/
           du -sh public/static/kuromoji public/static/analizador.json 2>/dev/null || true
+
+      - name: Catálogo de 青空文庫 para el Laboratorio
+        # Si 青空文庫 no responde, el sitio se publica igual: el Laboratorio ofrece pegar el enlace.
+        continue-on-error: true
+        run: |
+          mkdir -p public/static/kg
+          curl -fsSL --retry 3 --max-time 120 -o "$RUNNER_TEMP/aozora.zip" https://www.aozora.gr.jp/index_pages/list_person_all_extended_utf8.zip
+          python3 scripts/catalogo_aozora.py "$RUNNER_TEMP/aozora.zip" public/static/kg/aozora_catalogo.json
 
       - name: Mes actual (clave de la caché del EDRDG)
         id: mes
