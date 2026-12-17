@@ -87,15 +87,21 @@ create policy "lab lee libros" on public.lab_libros
 drop policy if exists "lab crea libros" on public.lab_libros;
 create policy "lab crea libros" on public.lab_libros
   for insert to authenticated
-  with check (public.tiene_laboratorio() and user_id = auth.uid());
+  with check (public.tiene_laboratorio() and user_id = auth.uid()
+    -- Al catálogo común solo entra Wikipedia desde el navegador (青空文庫 llega por el workflow).
+    and (not compartido or public.es_admin()
+         or (tipo = 'wikipedia' and fuente_url like 'https://ja.wikipedia.org/wiki/%')));
 
+-- Los textos comunes no los cambia nadie más que una admin (aunque los haya traído otra
+-- persona); los cuadernos, su dueña.
 drop policy if exists "lab edita sus libros" on public.lab_libros;
 create policy "lab edita sus libros" on public.lab_libros
   for update to authenticated
-  using (public.tiene_laboratorio() and user_id = auth.uid())
-  with check (public.tiene_laboratorio() and user_id = auth.uid());
+  using (public.es_admin() or (public.tiene_laboratorio() and user_id = auth.uid() and not compartido))
+  with check (public.es_admin() or (public.tiene_laboratorio() and user_id = auth.uid() and not compartido));
 
--- Los cuadernos los borra su dueña; los textos comunes, solo una admin.
+-- Los cuadernos los borra su dueña; los textos comunes, solo una admin. Quitar un libro común
+-- de «mi biblioteca» solo borra la fila de lab_estante de esa persona.
 drop policy if exists "lab borra libros" on public.lab_libros;
 create policy "lab borra libros" on public.lab_libros
   for delete to authenticated
