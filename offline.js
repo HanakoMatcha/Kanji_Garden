@@ -826,6 +826,7 @@
   }
 
   var css = document.createElement("style");
+  css.setAttribute("data-persist", ""); // que sobreviva a la navegación de Quartz
   css.textContent =
     "#kg-offline-btn{background:none;border:none;cursor:pointer;padding:0 6px;height:32px;display:inline-flex;align-items:center;justify-content:center;vertical-align:top;color:var(--darkgray);border-radius:8px}" +
     "#kg-offline-btn:hover{color:var(--secondary)}" +

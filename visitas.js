@@ -74,6 +74,7 @@
 
   // Estilos
   var css = document.createElement("style");
+  css.setAttribute("data-persist", ""); // que sobreviva a la navegación de Quartz
   css.textContent =
     "#kg-visitas{display:flex;align-items:center;justify-content:space-between;gap:8px;" +
     "margin-top:.6rem;padding:6px 12px;border:1px solid var(--lightgray);border-radius:8px;" +

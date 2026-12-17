@@ -474,6 +474,7 @@
     if (document.getElementById("herramientas-md-css")) return;
     var s = document.createElement("style");
     s.id = "herramientas-md-css";
+    s.setAttribute("data-persist", ""); // que sobreviva a la navegación de Quartz
     s.textContent = CSS;
     document.head.appendChild(s);
   }

@@ -703,6 +703,8 @@
 
   // ------------------------------------------------------------- estilos
   var css = document.createElement("style");
+  // data-persist: Quartz cambia el <head> al navegar y quitaría estos estilos.
+  css.setAttribute("data-persist", "");
   css.textContent =
     "#kg-cuenta{margin-top:.6rem;max-width:min(186px,100%);min-width:0;font-size:.8rem;display:flex;flex-direction:column;gap:6px}" +
     // En teléfonos el encabezado de Quartz es una sola fila: con la cuenta dentro, era ~70 px más
