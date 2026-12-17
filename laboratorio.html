@@ -520,7 +520,7 @@
     b = ev.target.closest("[data-borrar]");
     if (b) {
       var l = libros.filter(function (x) { return x.id === +b.dataset.borrar; })[0];
-      if (!l || !confirm(l.compartido ? "¿Borrar «" + l.titulo + "» del catálogo común? Desaparece de la biblioteca de todas las personas, con sus notas de lectura." : "¿Borrar el cuaderno «" + l.titulo + "»? Sus notas de lectura también se borran.")) return;
+      if (!l || !confirm(l.compartido ? "¿Borrar «" + l.titulo + "» del catálogo común? Desaparece de la biblioteca de todas las personas. Sus notas no se borran: se quedan en el Compendio de cada quien." : "¿Borrar el cuaderno «" + l.titulo + "»? Tus notas sobre él se quedan en tu Compendio.")) return;
       sb.from("lab_libros").delete().eq("id", l.id).then(function (r) {
         if (r.error) alert("No se pudo borrar: " + r.error.message); else cargarLibros();
       });
@@ -531,7 +531,7 @@
   // Dos fuentes, ambas privadas de cada quien: frases guardadas desde el lector (lab_notas, con
   // su fuente) y las notas escritas en las fichas del jardín (notas, las mismas de «Mis notas»).
   var NOTAS = [], NOTAS_FICHAS = [];
-  var CAMPOS_NOTA = "id,libro_id,frase_i,frase,texto,traduccion,pagina,capitulo,palabras,creada,actualizada";
+  var CAMPOS_NOTA = "id,libro_id,libro_titulo,libro_autor,frase_i,frase,texto,traduccion,pagina,capitulo,palabras,creada,actualizada";
   function cargarNotas() {
     return Promise.all([
       sb.from("lab_notas").select(CAMPOS_NOTA).eq("user_id", miId).order("creada", { ascending: false }).then(function (r) {
@@ -550,23 +550,28 @@
     Array.prototype.forEach.call(document.querySelectorAll(".pliego .frase"), function (e) { e.classList.toggle("con-nota", !!L.conNota[+e.dataset.i]); });
   }
   function libroDe(id) { return libros.filter(function (l) { return l.id === id; })[0]; }
+  // El libro de una nota; si ya no está en el catálogo, el título y autor que se copiaron al guardarla.
+  function libroNota(n) {
+    return libroDe(n.libro_id) || { titulo: n.libro_titulo || "(libro que ya no está en el catálogo)", autor: n.libro_autor || "" };
+  }
+  function claveLibro(n) { return n.libro_id != null ? "id:" + n.libro_id : "t:" + (n.libro_titulo || ""); }
   function fuenteTexto(n) {
-    var l = libroDe(n.libro_id) || {};
+    var l = libroNota(n);
     return [l.titulo ? "«" + l.titulo + "»" : "", l.autor || "", n.capitulo ? "capítulo " + n.capitulo : "", n.pagina ? "p. " + n.pagina : "", "frase " + (n.frase_i + 1)]
       .filter(Boolean).join(" · ");
   }
   function pintarCompendio() {
     var q = $("cp-busca").value.trim().toLowerCase();
     var pasa = function (t) { return !q || t.toLowerCase().indexOf(q) >= 0; };
-    var frases = NOTAS.filter(function (n) { var l = libroDe(n.libro_id) || {}; return pasa([n.frase, n.traduccion, n.texto, l.titulo, l.autor].join(" ")); });
+    var frases = NOTAS.filter(function (n) { var l = libroNota(n); return pasa([n.frase, n.traduccion, n.texto, l.titulo, l.autor].join(" ")); });
     var fichas = NOTAS_FICHAS.filter(function (n) { return pasa([n.titulo, n.slug, n.texto].join(" ")); });
     var html = "";
     if (!NOTAS.length && !NOTAS_FICHAS.length) html = '<p class="vacio">Aún no tienes notas. Abre un libro, toca una frase y pulsa «📝 Guardar frase». Las notas que escribas en las fichas del jardín también aparecen aquí.</p>';
     // Frases agrupadas por libro, en el orden en que las guardaste.
     var grupos = [], porLibro = {};
-    frases.forEach(function (n) { if (!porLibro[n.libro_id]) { porLibro[n.libro_id] = []; grupos.push(n.libro_id); } porLibro[n.libro_id].push(n); });
+    frases.forEach(function (n) { var k = claveLibro(n); if (!porLibro[k]) { porLibro[k] = []; grupos.push(k); } porLibro[k].push(n); });
     grupos.forEach(function (id) {
-      var l = libroDe(id) || { titulo: "(libro que ya no está en el catálogo)" };
+      var l = libroNota(porLibro[id][0]);
       html += '<h2 class="libro-apuntes jp">' + esc(l.titulo) + (l.autor ? ' <span class="nota">' + esc(l.autor) + "</span>" : "") + "</h2><div class=\"apuntes\">" +
         porLibro[id].sort(function (a, b) { return a.frase_i - b.frase_i; }).map(function (n) {
           var palabras = (n.palabras || []).map(function (c) { return c.replace(/^v:/, ""); });
@@ -591,9 +596,9 @@
   $("cp-busca").oninput = function () { if (estante === "compendio") pintarCompendio(); };
   $("cp-md").onclick = function () {
     var md = "# Mi compendio · Kanji Garden\n";
-    var grupos = {}; NOTAS.forEach(function (n) { (grupos[n.libro_id] = grupos[n.libro_id] || []).push(n); });
+    var grupos = {}; NOTAS.forEach(function (n) { var k = claveLibro(n); (grupos[k] = grupos[k] || []).push(n); });
     Object.keys(grupos).forEach(function (id) {
-      var l = libroDe(+id) || {};
+      var l = libroNota(grupos[id][0]);
       md += "\n## " + (l.titulo || "Libro") + (l.autor ? " · " + l.autor : "") + "\n";
       grupos[id].sort(function (a, b) { return a.frase_i - b.frase_i; }).forEach(function (n) {
         md += "\n> " + n.frase + "\n\n" + (n.traduccion ? "*" + n.traduccion + "*\n\n" : "") + (n.texto ? n.texto + "\n\n" : "") +
@@ -663,7 +668,7 @@
     };
     $("n-guardar").onclick = function () {
       var b = this, est = $("n-estado");
-      var fila = { libro_id: L.meta.id, frase_i: i, frase: f.texto.trim(), texto: $("n-texto").value.trim(), traduccion: $("n-trad").value.trim(),
+      var fila = { libro_id: L.meta.id, libro_titulo: L.meta.titulo || null, libro_autor: L.meta.autor || null, frase_i: i, frase: f.texto.trim(), texto: $("n-texto").value.trim(), traduccion: $("n-trad").value.trim(),
         pagina: pagina, capitulo: capitulo || null, palabras: palabras.map(function (w) { return "v:" + w; }) };
       b.disabled = true; est.textContent = "Guardando…";
       var enviar = function (datos) {
@@ -671,7 +676,7 @@
       };
       enviar(fila).then(function (r) {
         // SQL anterior sin las columnas nuevas: se guarda la traducción dentro del texto.
-        if (r.error && /traduccion|pagina|capitulo/.test(r.error.message)) {
+        if (r.error && /traduccion|pagina|capitulo|libro_titulo|libro_autor/.test(r.error.message)) {
           var basica = { libro_id: fila.libro_id, frase_i: i, frase: fila.frase, palabras: fila.palabras,
             texto: (fila.traduccion ? "EN: " + fila.traduccion + "\n\n" : "") + fila.texto };
           return enviar(basica);
