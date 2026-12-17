@@ -73,6 +73,9 @@ create table if not exists public.lab_libros (
   importado timestamptz not null default now()
 );
 
+-- Largo aproximado del texto (para el grosor de los lomos); se calcula solo.
+alter table public.lab_libros add column if not exists caracteres integer
+  generated always as (length(contenido::text)) stored;
 alter table public.lab_libros enable row level security;
 
 drop policy if exists "lab lee libros" on public.lab_libros;

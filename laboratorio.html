@@ -22,13 +22,16 @@
     --light: #f4ecd8; --lightgray: #e4d8bd; --gray: #8f7f62; --darkgray: #5c4636; --dark: #3e2a1e;
     --secondary: #557a44; --tertiary: #c2477a; --panel: rgba(255, 255, 255, 0.45);
     --papel: #fffaf0; --papel-borde: #e2d3b0; --lomo: rgba(62, 42, 30, 0.16); --sombra: 0 6px 24px rgba(62, 42, 30, 0.18);
-    --falta: #c2477a; --estudiar: #c98a1a; --sel: rgba(85, 122, 68, 0.16); --madera: #9a6b43;
+    --falta: #c2477a; --estudiar: #c98a1a; --sel: rgba(85, 122, 68, 0.16); --madera: #9a6b43; --oro: #d9b56a;
+    --grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.35' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='80' height='80' filter='url(%23n)'/%3E%3C/svg%3E");
+    --t0: #557a44; --t1: #c2477a; --t2: #3f6b6a; --t3: #8a3b52; --t4: #5c4636; --t5: #a8794a; --t6: #6f8fb8; --t7: #6b5a8a;
   }
   :root[data-theme="dark"] {
     --light: #1b1028; --lightgray: #2e1c42; --gray: #9d8bb8; --darkgray: #d8cfe8; --dark: #f5f0fb;
     --secondary: #5dff9a; --tertiary: #ff4fd8; --panel: rgba(255, 255, 255, 0.03);
     --papel: #241636; --papel-borde: #3a2754; --lomo: rgba(0, 0, 0, 0.45); --sombra: 0 6px 24px rgba(0, 0, 0, 0.5);
-    --falta: #ff7fe0; --estudiar: #ffc857; --sel: rgba(93, 255, 154, 0.14); --madera: #4a3366;
+    --falta: #ff7fe0; --estudiar: #ffc857; --sel: rgba(93, 255, 154, 0.14); --madera: #4a3366; --oro: #5dff9a;
+    --t0: #1f6b46; --t1: #8a2c78; --t2: #2a5a6e; --t3: #6a2453; --t4: #3d2a5c; --t5: #6b4a24; --t6: #2f4a78; --t7: #23506a;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -95,15 +98,21 @@
   .vistas .btn:first-child { border-radius: 8px 0 0 8px; } .vistas .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
   .lomos { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 26px; padding: 8px 0 0; }
   .lomo-caja { display: flex; align-items: flex-end; padding: 0 2px; border-bottom: 12px solid var(--madera); box-shadow: 0 6px 6px -4px rgba(0, 0, 0, 0.25); }
-  .lomo { --h: 170px; width: var(--w, 46px); height: var(--h); border: 0; border-radius: 3px 3px 1px 1px; cursor: pointer; padding: 10px 0 8px; color: #fffaf0;
-    background: linear-gradient(90deg, rgba(0,0,0,0.22), rgba(255,255,255,0.12) 18%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.18)), var(--c);
-    display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform 0.15s; overflow: hidden; }
+  /* lomos de piel con nervios: color por autor, grosor por largo del texto */
+  .lomo { --h: 200px; position: relative; width: var(--w, 46px); height: var(--h); border: 0; border-radius: 3px 3px 1px 1px; cursor: pointer; padding: 0; color: var(--oro);
+    background: radial-gradient(ellipse at 30% 20%, rgba(255,255,255,0.14), transparent 60%), var(--grano),
+      linear-gradient(90deg, rgba(0,0,0,0.35), rgba(255,255,255,0.08) 20%, transparent 45%, rgba(0,0,0,0.3)), var(--c);
+    display: flex; flex-direction: column; align-items: center; transition: transform 0.15s; overflow: hidden; font-family: "Noto Serif JP", serif; }
   .lomo:hover, .lomo:focus-visible { transform: translateY(-6px); }
   .lomo[aria-pressed="true"] { transform: translateY(-14px); outline: 2px solid var(--secondary); outline-offset: 2px; }
-  .lomo .t { writing-mode: vertical-rl; font-family: "Noto Serif JP", serif; font-weight: 600; font-size: 1rem; line-height: 1.1;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: calc(var(--h) - 46px); }
-  .lomo .franja { width: 70%; height: 2px; background: rgba(255, 250, 240, 0.55); margin-top: auto; flex: none; }
-  .lomo .m { font-size: 0.6rem; opacity: 0.85; flex: none; }
+  .lomo .nerv { position: absolute; left: 0; right: 0; height: 6px; background: linear-gradient(rgba(255,255,255,0.18), rgba(0,0,0,0.35)); }
+  .lomo .nerv.n1 { top: 14px; } .lomo .nerv.n2 { bottom: 52px; } .lomo .nerv.n3 { bottom: 8px; }
+  .lomo .tej { margin-top: 32px; border: 1px solid var(--oro); padding: 6px 2px; background: rgba(0,0,0,0.18); max-height: calc(var(--h) - 120px); overflow: hidden; }
+  .lomo .t { display: block; writing-mode: vertical-rl; font-weight: 600; font-size: 15px; line-height: 1.1; letter-spacing: 0.06em; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-height: calc(var(--h) - 136px); text-shadow: 0 1px 0 rgba(0,0,0,0.4); }
+  .lomo .a { writing-mode: vertical-rl; font-size: 10px; opacity: 0.85; margin-top: auto; margin-bottom: 64px; white-space: nowrap; overflow: hidden; max-height: 80px; }
+  .lomo.angosto .a { display: none; }
+  .lomo.angosto .tej { padding: 4px 1px; }
   .sacado { margin-top: 14px; max-width: 320px; }
   #estante h2 { font-size: 1.1rem; margin: 18px 0 8px; }
   #estante > .estante { margin-bottom: 8px; }
@@ -373,7 +382,10 @@
   var MIOS = {};
   function cargarLibros() {
     return Promise.all([
-      sb.from("lab_libros").select("id,fuente_url,tipo,titulo,autor,importado,user_id,compartido").order("importado", { ascending: false }),
+      sb.from("lab_libros").select("id,fuente_url,tipo,titulo,autor,importado,user_id,compartido,caracteres").order("importado", { ascending: false }).then(function (r) {
+        // Sin la columna caracteres (SQL anterior), los lomos usan un grosor por el título.
+        return r.error ? sb.from("lab_libros").select("id,fuente_url,tipo,titulo,autor,importado,user_id,compartido").order("importado", { ascending: false }) : r;
+      }),
       sb.from("lab_estante").select("libro_id").eq("user_id", miId)
     ]).then(function (r) {
       var e = r[0].error || r[1].error;
@@ -403,14 +415,17 @@
   }
   // Vista de la biblioteca: fichas (con detalles) o lomos (solo el título, como en una repisa).
   var vista = leer("kg-lab-vista", "fichas"), sacado = null;
-  var TONOS = { aozora: [[95, 38, 34], [140, 30, 30], [28, 45, 33], [200, 28, 34], [35, 30, 26]], wikipedia: [[210, 30, 38], [190, 28, 32], [225, 22, 42]], cuaderno: [[335, 38, 40], [350, 30, 34], [15, 40, 38]] };
+  // Color por autor (los del mismo autor se reconocen en la repisa); Wikipedia y cuadernos tienen el suyo.
+  // Grosor por el largo del texto (columna caracteres); alto según el título y el autor.
+  function hashTxt(k) { var h = 0; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return h; }
   function lomo(l) {
-    var h = 0, k = String(l.id) + l.titulo; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
-    var ts = TONOS[l.tipo] || TONOS.aozora, t = ts[h % ts.length], largo = Array.from(l.titulo).length;
-    var estilo = "--c:hsl(" + t[0] + "," + t[1] + "%," + t[2] + "%);--h:" + Math.min(270, Math.max(150, 70 + largo * 19) + h % 4 * 8) + "px;--w:" + (largo > 9 ? 54 : 42 + (h >> 3) % 3 * 4) + "px";
-    return '<div class="lomo-caja"><button type="button" class="lomo jp" style="' + estilo + '" data-sacar="' + l.id + '" aria-pressed="' + (sacado === l.id) + '" title="' +
-      esc(l.titulo + (l.autor ? " · " + l.autor : "")) + '"><span class="t">' + esc(l.titulo) + '</span><span class="franja"></span><span class="m">' +
-      ({ aozora: "青空", wikipedia: "WP", cuaderno: "帳" }[l.tipo] || "") + "</span></button></div>";
+    var tono = l.tipo === "wikipedia" ? 6 : l.tipo === "cuaderno" ? 1 : [0, 2, 3, 4, 5, 7][hashTxt(l.autor || l.titulo) % 6];
+    var lt = Array.from(l.titulo).length, la = Array.from(l.autor || "").length;
+    var ancho = l.caracteres ? Math.round(30 + Math.min(42, Math.sqrt(l.caracteres / 1.5) / 5.5)) : (lt > 9 ? 54 : 44);
+    var alto = Math.min(330, Math.max(l.tipo === "cuaderno" ? 170 : 210, 150 + lt * 17 + (ancho >= 38 ? la * 11 : 0)));
+    return '<div class="lomo-caja"><button type="button" class="lomo jp' + (ancho < 38 ? " angosto" : "") + '" style="--c:var(--t' + tono + ");--h:" + alto + "px;--w:" + ancho + 'px" data-sacar="' + l.id +
+      '" aria-pressed="' + (sacado === l.id) + '" title="' + esc(l.titulo + (l.autor ? " · " + l.autor : "")) + '"><span class="nerv n1"></span><span class="tej"><span class="t">' + esc(l.titulo) +
+      '</span></span><span class="a">' + esc(l.autor || "") + '</span><span class="nerv n2"></span><span class="nerv n3"></span></button></div>';
   }
   function grupo(lista, mio) {
     if (vista !== "lomos") return '<div class="estante">' + lista.map(function (l) { return tomo(l, mio); }).join("") + "</div>";
