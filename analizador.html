@@ -150,9 +150,13 @@
   body.kg-lab .tarjeta li.web { display: flex; }
   .web a.agregar { display: none; }
   body.kg-admin .web a.agregar { display: inline-flex; }
-  /* ➕ en los bloques que aún no están en el jardín (solo admin) */
-  body.kg-admin .bloque.falta::after { content: "➕"; position: absolute; top: -9px; right: -7px; font-size: 0.8rem; line-height: 1;
-    background: var(--light); border-radius: 50%; padding: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  /* ➕ en los bloques que aún no están en el jardín (solo admin): enlace al editor */
+  .bloque-caja { position: relative; display: inline-flex; }
+  .mas-bloque { display: none; position: absolute; top: -12px; right: -10px; width: 28px; height: 28px; align-items: center; justify-content: center;
+    font-size: 0.85rem; line-height: 1; text-decoration: none; background: var(--light); border: 1px solid var(--secondary); border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); z-index: 2; cursor: pointer; }
+  .mas-bloque:hover { transform: scale(1.12); }
+  body.kg-admin .mas-bloque { display: inline-flex; }
   .tarjeta li.avance { display: none; }
   body.kg-sesion .tarjeta li.avance { display: flex; }
   .avance .desc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -748,8 +752,10 @@
       var sup = g.toks.map(function (t) { return furigana(S(t), lectura(t)); }).join("");
       if (g.punt) return '<span class="bloque punt"><span class="superficie">' + sup + "</span></span>";
       var falta = g.tipo.id !== "part" && !vocabGrupo(g) && palabraGrupo(g);
-      return '<button type="button" class="bloque' + (falta ? " falta" : "") + '" data-g="' + gi + '"' + (falta ? ' title="«' + esc(falta) + '» no está en el jardín"' : "") + ' style="--color:' + g.tipo.color + '">' +
-        '<span class="superficie">' + sup + '</span><span class="romaji">' + esc(g.romaji) + '</span><span class="tipo">' + esc(g.tipo.es) + "</span></button>";
+      return (falta ? '<span class="bloque-caja">' : "") + '<button type="button" class="bloque' + (falta ? " falta" : "") + '" data-g="' + gi + '"' + (falta ? ' title="«' + esc(falta) + '» no está en el jardín"' : "") + ' style="--color:' + g.tipo.color + '">' +
+        '<span class="superficie">' + sup + '</span><span class="romaji">' + esc(g.romaji) + '</span><span class="tipo">' + esc(g.tipo.es) + "</span></button>" +
+        // ➕ de verdad (un enlace junto al bloque, no dentro del botón): abre el editor con la palabra.
+        (falta ? '<a class="mas-bloque" href="' + BASE + "/editor/?vocab=" + encodeURIComponent(falta) + '" target="_blank" rel="noopener" title="Agregar «' + esc(falta) + '» al jardín" aria-label="Agregar «' + esc(falta) + '» al jardín">➕</a></span>' : "");
     }).join("");
     pintarArbol();
     setTimeout(cargarMiAvance, 0);
